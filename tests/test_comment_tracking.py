@@ -246,7 +246,7 @@ async def test_native_sql_guide_queries_work_without_application_functions(tmp_p
     path = tmp_path / "guide.sqlite"
     async with demo_radar(path) as (radar, store):
         await until(lambda: bool(radar.last_batch_received))
-        content = Path("docs/consulta-base-datos.md").read_text(encoding="utf-8")
+        content = Path("docs/historico/consulta-base-datos.md").read_text(encoding="utf-8")
         with sqlite3.connect(path.as_uri() + "?mode=ro", uri=True) as db:
             for block in re.findall(r"```sql\n(.*?)```", content, flags=re.S):
                 for statement in block.split(";"):

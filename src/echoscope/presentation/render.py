@@ -51,7 +51,7 @@ def preview(observation: Observation) -> Text:
     message = observation.message
     timestamp = (message.published_at or message.captured_at).astimezone()
     result = Text(no_wrap=True, overflow="ellipsis")
-    result.append(f"{timestamp:%H:%M} {line(message.author or '—')[:24]}  ", style="dim")
+    result.append(f"{timestamp:%d/%m/%Y}\n{timestamp:%H:%M} {line(message.author or '—')[:24]}  ", style="dim")
     result.append_text(highlighted(observation, single_line=True))
     result.truncate(180, overflow="ellipsis")
     return result
@@ -61,7 +61,7 @@ def display(observation: Observation, *, details=False) -> Text:
     message = observation.message
     timestamp = (message.published_at or message.captured_at).astimezone()
     result = Text(
-        f"{line(message.author or 'Autor sin identificar')} · {timestamp:%Y-%m-%d %H:%M:%S}",
+        f"{timestamp:%d/%m/%Y}\n{timestamp:%H:%M:%S} · {line(message.author or 'Autor sin identificar')}",
         style="dim",
     )
     result.append("\n")

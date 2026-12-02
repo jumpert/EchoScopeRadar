@@ -51,9 +51,26 @@ const ui = {
   alertLimit: 20, alertRows: [], selectedAlerts: new Set(), username: null,
   sourceGroups: {}, sourceLayout: { categories: [], groups: {} }, sourceDrag: null,
   savingSources: false,
+  caseId: null, cases: [], externalDatabase: false,
 };
 const streams = new Map();
 const time = new Intl.DateTimeFormat("es-UY", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const calendarDate = new Intl.DateTimeFormat("es-UY", { day: "2-digit", month: "2-digit", year: "numeric" });
+const utcDate = new Intl.DateTimeFormat("es-UY", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
+const utcTime = new Intl.DateTimeFormat("es-UY", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "UTC" });
+function dateClock(value, label = "", utc = false) {
+  const clock = node("time", "record-clock");
+  const parsed = new Date(value);
+  if (!value || Number.isNaN(parsed.getTime())) { clock.textContent = "Fecha no informada"; return clock; }
+  clock.dateTime = value;
+  clock.title = `${label || "Fecha del evento"} · ${utc ? "UTC" : "hora local"}`;
+  if (label) clock.append(node("small", "clock-label", label));
+  clock.append(node("span", "record-date", (utc ? utcDate : calendarDate).format(parsed)), node("span", "record-time", (utc ? utcTime : time).format(parsed)));
+  return clock;
+}
+function eventClock(item) { return dateClock(item.date, item.published ? "Publicación" : "Captura"); }
+let boardDateBounds = {};
+let alertsExpanded = false;
 const detailTime = new Intl.DateTimeFormat("es-UY", { dateStyle: "medium", timeStyle: "short", hourCycle: "h23" });
 
 function node(tag, className, text) {
@@ -105,9 +122,10 @@ function remember(key, value) {
 
 async function api(path, payload, signal) {
   const options = { cache: "no-store", signal: signal ?? AbortSignal.timeout(18000) };
+  options.headers = ui.caseId ? { "X-EchoScope-Case": ui.caseId } : {};
   if (payload !== undefined) {
     options.method = "POST";
-    options.headers = { "Content-Type": "application/json", "X-EchoScope-Token": ui.token };
+    options.headers = { ...options.headers, "Content-Type": "application/json", "X-EchoScope-Token": ui.token };
     options.body = JSON.stringify(payload);
   }
   const response = await fetch(`/api/${path}`, options);
@@ -343,7 +361,7 @@ function showDetails(item) {
   $("details-type").textContent = names[item.kind] ?? "Resultado";
   $("details-title").replaceChildren();
   appendTitle($("details-title"), item, "span", item.resource_title || item.source);
-  $("details-meta").textContent = [item.title ? item.source : null, detailTime.format(new Date(item.date)), item.author].filter(Boolean).join(" · ");
+  $("details-meta").replaceChildren(eventClock(item), ...(item.published ? [dateClock(item.captured, "Captura")] : []), node("span", "", [item.source, item.author].filter(Boolean).join(" · ")));
   $("details-tone").replaceChildren(node("span", "", "Tono estimado "), toneBadge(item.tone, true));
   $("details-text").replaceChildren();
   if (item.fragments.length) appendContext($("details-text"), item);
@@ -395,10 +413,11 @@ function withOrigin(control, item) {
 
 function messageRow(item, group = null) {
   const control = button("", "record", () => showDetails(item));
-  control.append(node("span", "record-time", time.format(new Date(item.date))), toneBadge(item.tone));
+  control.append(eventClock(item), toneBadge(item.tone));
   const text = node("span", "record-body");
   if (!group || !["YOUTUBE_VIDEO", "YOUTUBE_LIVE"].includes(item.kind)) appendTitle(text, item);
   text.append(node("span", "author", item.author || item.source));
+  if(item.case_id&&!ui.caseId) text.append(node("span","badge",ui.cases.find(c=>c.id===item.case_id)?.subject||item.case_id));
   appendContext(text, item, "span", true);
   control.append(text);
   return group && item.url === group.url ? control : withOrigin(control, item);
@@ -411,7 +430,7 @@ function renderVideoGroups(container, rows, empty, live) {
     if (!groups.has(id)) groups.set(id, { id, title: "", source: item.source, resource: item.resource_id, url: item.resource_url, rows: [], seen: new Set() });
     const group = groups.get(id);
     if (item.resource_title || item.title) group.title = item.resource_title || item.title;
-    const identity = JSON.stringify(item.message_key);
+    const identity = JSON.stringify([item.case_id,item.message_key]);
     if (!group.seen.has(identity)) {
       group.seen.add(identity);
       group.rows.push(item);
@@ -441,7 +460,7 @@ function renderPanel(key, rows, statuses) {
   const issue = applicable.find((item) => ["ERROR", "RATE_LIMITED"].includes(item.state));
   const waiting = applicable.find((item) => item.availability === "WAITING");
   const status = live ? "Chat conectado" : watching ? "Consultando" : issue ? (sourceDetails[issue.detail] ?? jobStates[issue.state]) :
-    waiting ? (sourceDetails[waiting.detail] ?? "En espera de un directo") : next && ui.running ? `Próxima ${time.format(new Date(next))}` :
+    waiting ? (sourceDetails[waiting.detail] ?? "En espera de un directo") : next && ui.running ? `Próxima ${detailTime.format(new Date(next))}` :
     applicable.length ? (ui.running ? "Disponible" : "Seguimiento pausado") : "Sin fuentes configuradas";
   stream.meta.textContent = `● ${status} · ${rows.length} resultados${ui.practice ? " · práctica" : ""}`;
   stream.meta.title = applicable.map((item) => `${item.name} · ${item.detail || jobStates[item.state]}`).join("\n");
@@ -499,6 +518,7 @@ function renderAlerts(rows) {
     const summary = node("span", "alert-summary");
     appendTitle(summary, item);
     summary.append(node("span", "alert-source", item.source));
+    if(item.case_id&&!ui.caseId) summary.append(node("span","badge",ui.cases.find(c=>c.id===item.case_id)?.subject||item.case_id));
     const review = node("span", "review-state", reviewLabels[item.review_state]);
     review.dataset.state = item.review_state;
     summary.append(review);
@@ -507,12 +527,12 @@ function renderAlerts(rows) {
       mark.dataset.match = level;
       summary.append(mark);
     }
-    control.append(label, node("span", "record-time", time.format(new Date(item.captured))), toneBadge(item.tone), summary);
+    control.append(label, eventClock(item), toneBadge(item.tone), summary);
     const row = node("div", "selectable-alert");
     const select = node("input", "alert-check");
     select.type = "checkbox";
     select.dataset.reviewKey = item.review_key;
-    select.setAttribute("aria-label", `Seleccionar alerta de ${item.source} a las ${time.format(new Date(item.captured))}`);
+    select.setAttribute("aria-label", `Seleccionar alerta de ${item.source} a las ${detailTime.format(new Date(item.date))}`);
     select.addEventListener("change", () => {
       if (select.checked) ui.selectedAlerts.add(item.review_key);
       else ui.selectedAlerts.delete(item.review_key);
@@ -588,7 +608,7 @@ function renderSources() {
     const table = node("table");
     table.setAttribute("aria-label", names[key]);
     const header = table.createTHead().insertRow();
-    for (const label of ["Fuente", "Intervalo", "Estado", "Acciones"]) {
+    for (const label of ["Fuente", "Alta y mantenimiento", "Intervalo", "Estado", "Acciones"]) {
       const cell = node("th", "", label);
       cell.scope = "col";
       header.append(cell);
@@ -643,7 +663,7 @@ function renderSources() {
       if (info?.detail) status.append(node("div", "metadata", sourceDetails[info.detail] ?? info.detail));
       if (job.type_label?.includes("acceso pendiente")) status.append(node("div", "metadata", "Acceso pendiente de conector y permisos"));
       else status.append(node("div", "metadata", info?.last ? `Última consulta: ${detailTime.format(new Date(info.last))}` : "Acceso todavía sin comprobar"));
-      if (info?.next && ui.running) status.append(node("div", "metadata", `Próxima consulta: ${time.format(new Date(info.next))}`));
+      if (info?.next && ui.running) status.append(node("div", "metadata", `Próxima consulta: ${detailTime.format(new Date(info.next))}`));
       const actions = node("td");
       if (job.type_label) actions.append(button("Editar", "button subtle", () => showSource(job)));
       if (job.type_label) {
@@ -655,7 +675,17 @@ function renderSources() {
       }
       if (!ui.running && job.enabled && job.polling) actions.append(button("Consultar", "button subtle", () => runAction("probe", { value: job.id })));
       if (ui.running && job.enabled && !["RUNNING", "PAUSED", "RATE_LIMITED"].includes(info?.state)) actions.append(button("Consultar ahora", "button subtle", () => runAction("run-source", { value: job.id })));
-      row.append(title, node("td", "", job.categories.includes("live") && job.minutes < 2 ? "En vivo" : `${job.minutes.toLocaleString("es-UY", { maximumFractionDigits: 2 })} min`), status, actions);
+      const maintenance = node("td", "source-maintenance");
+      const origin = job.creation_basis === "observed" ? "Primer registro conocido" : "Fecha de alta";
+      maintenance.append(job.created_at ? dateClock(job.created_at, origin) : node("span", "metadata", "Fecha de alta desconocida"));
+      if(job.creation_basis === "observed") maintenance.append(node("small", "metadata", "El alta original no estaba registrada."));
+      if(job.lifecycle === "transient") {
+        const age = job.created_at ? Math.max(0, Math.floor((Date.now()-new Date(job.created_at).getTime())/86400000)) : null;
+        const limit = job.maintenance_days || 7;
+        const level = age === null ? "unknown" : age >= limit ? "overdue" : age >= Math.ceil(limit*.7) ? "warning" : "current";
+        maintenance.append(node("span", `source-age ${level}`, `Transitoria · ${age === null ? "antigüedad desconocida" : `${age} días`} · ${level === "overdue" ? "Revisar ahora" : level === "warning" ? "Próxima a revisión" : "Revisar a los "+limit+" días"}`));
+      } else maintenance.append(node("span", "source-age", "Recurrente"));
+      row.append(title, maintenance, node("td", "", job.categories.includes("live") && job.minutes < 2 ? "En vivo" : `${job.minutes.toLocaleString("es-UY", { maximumFractionDigits: 2 })} min`), status, actions);
       body.append(row);
     }
     section.addEventListener("dragover", (event) => {
@@ -698,7 +728,7 @@ async function refresh(force = false) {
   const number = ++ui.sequence;
   const params = new URLSearchParams({ panels: activePanels().join(","), q: $("filter").value,
     mode: $("match-mode").value, alerts: ui.alertMode, limit: ui.limit, alert_limit: ui.alertLimit,
-    review: $("alert-state-filter").value, tone: $("alert-tone-filter").value });
+    review: $("alert-state-filter").value, tone: $("alert-tone-filter").value, ...boardDateBounds });
   try {
     const data = await api(`board?${params}`);
     if (number !== ui.sequence || ui.closed) return;
@@ -717,7 +747,7 @@ async function refresh(force = false) {
     if (ui.page === "sources") renderSources();
     if (Date.now() > ui.noticeUntil) $("status").textContent = ui.frozen ? "Vista congelada · el motor conserva su estado" :
       (ui.practice ? "Modo de práctica · datos simulados" : "Conexión local · base de datos disponible");
-    $("updated").textContent = `Actualizado ${time.format(new Date())}`;
+    $("updated").textContent = `Actualizado ${detailTime.format(new Date())}`;
   } catch (error) {
     if (number !== ui.sequence || ui.closed) return;
     $("run-status").classList.remove("is-live");
@@ -735,7 +765,8 @@ async function tick() {
 async function runAction(name, payload, success) {
   try {
     const data = await api(name, payload);
-    if (data.jobs) applyConfig(data, name === "topic");
+    if (data.jobs) applyConfig(data, name === "topic" && !ui.externalDatabase);
+    if (name === "topic" && ui.externalDatabase) await loadCases();
     if (success || data.detail) notice(success || data.detail);
     await refresh(true);
     return data;
@@ -773,6 +804,9 @@ function showSource(job = {}) {
   $("source-title").textContent = job.id ? "Editar fuente" : "Agregar fuente";
   $("source-id").value = job.id ?? "";
   $("source-name").value = job.name ?? "";
+  $("source-lifecycle").value = job.lifecycle ?? (job.type_label === "Chat de un directo de YouTube" ? "transient" : "recurrent");
+  $("source-maintenance-days").value = job.maintenance_days ?? 7;
+  $("source-created").textContent = job.created_at ? `${job.creation_basis === "observed" ? "Primer registro conocido" : "Alta"}: ${detailTime.format(new Date(job.created_at))}` : job.id ? "Alta original desconocida" : "La fecha de alta se registrará al guardar.";
   $("source-address").value = job.address ?? "";
   $("source-parent").value = job.resource_url ?? "";
   $("source-type").replaceChildren(...ui.types.map((name) => node("option", "", name)));
@@ -797,7 +831,8 @@ function choosePage(page) {
     tab.tabIndex = selected ? 0 : -1;
     $(`${tab.dataset.page}-page`).hidden = !selected;
   }
-  if (page === "sources") renderSources();
+  if (page === "sources") { renderSources(); refreshAgenda(); }
+  if (page === "metrics") refreshMetrics();
   if (page === "database") {
     loadStorage();
     refreshDataSources();
@@ -828,6 +863,7 @@ document.addEventListener("fullscreenchange", () => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
+  if (event.key === "Escape" && alertsExpanded) return;
   if (event.key === "Escape" && ui.projection) setProjection(false);
   if (event.key.toLowerCase() === "p" && !event.ctrlKey && !event.altKey && !event.metaKey &&
       !event.target.closest("input,textarea,select,[contenteditable]")) {
@@ -892,6 +928,52 @@ $("filter").addEventListener("input", () => {
   searchTimer = setTimeout(() => refresh(true), 230);
 });
 $("match-mode").addEventListener("change", () => refresh(true));
+function applyBoardDates() {
+  const start = $("board-start"), end = $("board-end");
+  end.setCustomValidity("");
+  if (start.value && end.value && start.value > end.value) {
+    end.setCustomValidity("Hasta debe ser igual o posterior a Desde.");
+    end.reportValidity();
+    return;
+  }
+  const first = start.value || end.value, last = end.value || start.value;
+  boardDateBounds = {};
+  if (first) {
+    const since = new Date(`${first}T00:00:00`), until = new Date(`${last}T00:00:00`);
+    until.setDate(until.getDate() + 1);
+    boardDateBounds = { event_since: since.toISOString(), event_until: until.toISOString() };
+    $("board-date-status").textContent = `${calendarDate.format(since)}${first === last ? "" : ` a ${calendarDate.format(new Date(`${last}T00:00:00`))}`} · publicación o captura si falta · hora local`;
+  } else $("board-date-status").textContent = "Sin límite de fecha · hora local";
+  ui.selectedAlerts.clear(); ui.limit = 45; ui.alertLimit = 20;
+  refresh(true);
+}
+$("board-dates").addEventListener("submit", (event) => { event.preventDefault(); applyBoardDates(); });
+for (const id of ["board-start", "board-end"]) $(id).addEventListener("input", () => {
+  $("board-end").setCustomValidity("");
+  $("board-date-status").textContent = "Presioná Aplicar fechas. Una sola fecha consulta ese día completo.";
+});
+$("board-today").addEventListener("click", () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
+  $("board-start").value = $("board-end").value = today;
+  applyBoardDates();
+});
+$("board-clear-dates").addEventListener("click", () => {
+  $("board-dates").reset(); applyBoardDates();
+});
+function expandAlerts(expanded) {
+  alertsExpanded = expanded;
+  if (expanded) { ui.alertsVisible = true; toggleAlerts(); }
+  $("alert-panel").classList.toggle("is-expanded", expanded);
+  $("expand-alerts").textContent = expanded ? "Restaurar alertas" : "Ampliar alertas";
+  $("expand-alerts").setAttribute("aria-expanded", String(expanded));
+}
+$("expand-alerts").addEventListener("click", () => expandAlerts(!alertsExpanded));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && alertsExpanded && !document.querySelector("dialog[open]")) {
+    expandAlerts(false); $("expand-alerts").focus();
+  }
+});
 for (const id of ["alert-state-filter", "alert-tone-filter"]) $(id).addEventListener("change", () => {
   ui.selectedAlerts.clear();
   ui.alertLimit = 20;
@@ -931,6 +1013,7 @@ function toggleAlerts() {
   $("hide-alerts").setAttribute("aria-expanded", String(ui.alertsVisible));
 }
 $("hide-alerts").addEventListener("click", () => {
+  if (alertsExpanded) expandAlerts(false);
   ui.alertsVisible = !ui.alertsVisible;
   remember("alerts", ui.alertsVisible);
   toggleAlerts();
@@ -974,6 +1057,8 @@ $("source-form").addEventListener("submit", async (event) => {
       relevant_only: $("source-relevant").checked, token: $("source-token").value,
       resource_url: $("source-parent").value || null,
       tracking: $("source-tracking").value,
+      lifecycle: $("source-lifecycle").value,
+      maintenance_days: Number($("source-maintenance-days").value),
       resource_id: $("source-resource-id").value || null,
       comment_provider: $("source-comment-provider").value || null,
     });
@@ -1111,7 +1196,7 @@ function conversationPanel(item) {
       list.replaceChildren(...data.messages.map((message) => {
         const row = node("article", "conversation-message");
         const meta = node("div", "conversation-meta");
-        meta.append(toneBadge(message.tone), node("span", "", `${names[message.kind] ?? "Mensaje"} · ${message.author || "Autor no informado"} · ${detailTime.format(new Date(message.date))}`));
+        meta.append(eventClock(message), toneBadge(message.tone), node("span", "", `${names[message.kind] ?? "Mensaje"} · ${message.author || "Autor no informado"}`));
         if (message.url) meta.append(originLink(message.url));
         appendTitle(row, message, "h5");
         row.append(meta);
@@ -1137,6 +1222,7 @@ function conversationPanel(item) {
 
 function candidateCard(item, queue) {
   const card = node("article", "discovery-result");
+  card.append(item.date ? eventClock(item) : node("small", "metadata", "Fecha de publicación no informada por el proveedor"));
   appendTitle(card, item, "h4", item.source || "Resultado");
   if (item.title) card.append(node("p", "metadata", item.source));
   if (item.providers?.length) card.append(node("p", "metadata", `Encontrado mediante ${item.providers.join(", ")}`));
@@ -1226,7 +1312,9 @@ $("report-form").addEventListener("submit", async (event) => {
   try {
     const response = await fetch("/api/report", {
       method: "POST", headers: { "Content-Type": "application/json", "X-EchoScope-Token": ui.token },
-      body: JSON.stringify({ start, end, layout: $("report-layout").value }), signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({ start, end, layout: $("report-layout").value,
+        case_id: $("report-case").value || null, timezone: $("analysis-zone").value || "America/Montevideo",
+        draft_ids: [...$("report-approved").selectedOptions].map(o => o.value) }), signal: AbortSignal.timeout(180000),
     });
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
@@ -1258,9 +1346,13 @@ $("youtube-form").addEventListener("submit", async (event) => {
   $("video-results").replaceChildren(node("p", "", "Buscando…"));
   try {
     const data = await api("search", { value: $("youtube-search").value });
-    const buttons = data.videos.map((video) => button(`${video.title} · ${video.channel}`, "text-button", () => showSource({
-      name: video.title.slice(0, 80), address: `https://www.youtube.com/watch?v=${video.id}`, type_label: "Comentarios de un video de YouTube",
-    })));
+    const buttons = data.videos.map((video) => {
+      const control = button(`${video.title} · ${video.channel}`, "text-button", () => showSource({
+        name: video.title.slice(0, 80), address: `https://www.youtube.com/watch?v=${video.id}`, type_label: "Comentarios de un video de YouTube",
+      }));
+      control.prepend(dateClock(video.published_at, "Publicación"));
+      return control;
+    });
     $("video-results").replaceChildren(...(buttons.length ? buttons : [node("p", "", "No se encontraron videos.")]));
   } catch (error) { $("video-results").replaceChildren(node("p", "", error.message)); }
 });
@@ -1299,11 +1391,14 @@ function refreshDataSources() {
 }
 function dataFilters() {
   return {
+    case_id: ui.caseId,
     text: $("db-text").value.trim(), source: $("db-source").value || null,
     kind: $("db-kind").value || null, severity: $("db-severity").value || null,
     start: $("db-start").value || null, end: $("db-end").value || null,
     review: $("db-review").value, tone: $("db-tone").value,
     matches_only: $("db-matches").checked,
+    include_history: $("db-history").checked,
+    list_revision: $("db-revision").value.trim() || null,
   };
 }
 
@@ -1326,6 +1421,7 @@ async function loadStorage() {
     $("storage-summary").textContent = `${data.counts.message_sources.toLocaleString("es-UY")} capturas · ${data.counts.messages.toLocaleString("es-UY")} mensajes únicos · ${data.counts.alerts.toLocaleString("es-UY")} alertas · ${storageBytes(data.total_file_bytes)} ocupados (base y auxiliares).`;
     $("storage-space").textContent = `Archivo principal: ${storageBytes(data.database_bytes)} · WAL: ${storageBytes(data.wal_bytes)} · SHM: ${storageBytes(data.shm_bytes)} · Reutilizable dentro de SQLite: ${storageBytes(data.reusable_bytes)}. ${data.disk_free_bytes == null ? "" : `Disco disponible: ${storageBytes(data.disk_free_bytes)}. `}SQLite no tiene una cuota reservada; comparte el espacio libre con los demás archivos. Retención automática configurada: ${data.retention_days.join(" / ")} días según la fuente. Actualizado: ${detailTime.format(new Date(data.checked_at))}.`;
   } catch (error) { $("storage-summary").textContent = error.message; }
+  if(ui.externalDatabase){$("storage-space").textContent="PostgreSQL externo. La evidencia y las revisiones se conservan hasta eliminar explícitamente su caso. El tamaño informado corresponde a la base PostgreSQL completa. Consultá las vistas de análisis desde DBeaver.";$("storage-cleanup-form").hidden=true;}
 }
 $("storage-refresh").addEventListener("click", loadStorage);
 $("storage-copy").addEventListener("click", async () => {
@@ -1383,9 +1479,11 @@ async function loadData(index = 0, fresh = true) {
     $("db-rows").replaceChildren();
     for (const row of data.rows) {
       const tr = node("tr");
-      const captured = node("td", "", row.captured.replace("T", " ").slice(0, 19));
+      const captured = node("td");
+      captured.append(dateClock(row.captured, "Captura UTC", true));
       captured.append(node("small", "metadata", `Registro #${row.id}`));
       const source = node("td");
+      if (row.published) source.append(dateClock(row.published, "Publicación"));
       source.append(node("strong", "", row.title), node("small", "metadata", `${row.source} · ${names[row.kind] || row.kind}`));
       const content = node("td");
       const details = node("details");
@@ -1427,7 +1525,7 @@ $("db-export").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/data-export", {
       method: "POST", headers: { "Content-Type": "application/json", "X-EchoScope-Token": ui.token },
-      body: JSON.stringify({ ...dataView.query, format }), signal: AbortSignal.timeout(90000),
+      body: JSON.stringify({ ...dataView.query, format, case_id: ui.caseId }), signal: AbortSignal.timeout(90000),
     });
     if (!response.ok) throw new Error((await response.json()).error || "No se pudo exportar.");
     const url = URL.createObjectURL(await response.blob());
@@ -1468,6 +1566,9 @@ $("db-export").addEventListener("click", async () => {
     setTheme(data.theme);
     $("edition").textContent = `${data.practice ? "PRÁCTICA" : ui.username ? "SERVIDOR" : "LOCAL"} · ${data.version}`;
     applyConfig(data, true);
+    ui.externalDatabase = !!data.external_database;
+    ui.cases = data.cases || [];
+    document.dispatchEvent(new CustomEvent("echoscope-bootstrap", { detail: data }));
     buildLayout();
     $("open-topic-search").disabled = false;
     $("open-report").disabled = false;

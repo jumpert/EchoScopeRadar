@@ -16,6 +16,7 @@ class RuntimeSettings(BaseModel):
         default_factory=lambda: user_data_path("EchoScopeRadar", appauthor=False)
     )
     database_url: SecretStr | None = None
+    database_schema: str = "radar_local"
     bind: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1, le=65535)
     demo_port: int = Field(default=8766, ge=1, le=65535)
@@ -43,9 +44,9 @@ class RuntimeSettings(BaseModel):
     local_idle_timeout_s: int = Field(default=180, ge=30, le=86400)
 
     def database_target(self, filename):
-        return (
-            self.database_url.get_secret_value() if self.database_url else self.data_dir / filename
-        )
+        if not self.database_url:
+            raise ValueError("Configurá ECHOSCOPE_DATABASE_URL con PostgreSQL. Para importar SQLite usá database import-sqlite.")
+        return self.database_url.get_secret_value()
 
 
 def load_environment(path: Path | None = None):

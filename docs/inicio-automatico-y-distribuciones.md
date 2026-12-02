@@ -1,18 +1,23 @@
-# Inicio automático y distribuciones · 0.15.0
+# Inicio automático y distribuciones · 0.20.1
+
+Ambas distribuciones incluyen Python y las bibliotecas necesarias. PostgreSQL se
+instala y administra como servicio independiente; no viene dentro de los paquetes.
+Antes de abrir la aplicación, configurá la conexión y aplicá las migraciones según
+`LEEME-PORTABLE.txt` y [postgresql-casos-reportes.md](postgresql-casos-reportes.md).
+Windows incorpora `EchoScopeRadar-CLI.cmd`; Linux incorpora `echoscope-cli.sh`.
 
 ## Windows de esta computadora
 
 El instalador se ejecuta con la cuenta habitual y coloca una copia del programa fuera de OneDrive:
 
 ```text
-C:\Users\user\AppData\Local\EchoScopeRadar\app\0.15.0\EchoScopeRadar.exe
+C:\Users\user\AppData\Local\EchoScopeRadar\app\0.20.1\EchoScopeRadar.exe
 ```
 
-La configuración persistente y los datos quedan en:
+La configuración persistente queda en:
 
 ```text
 C:\Users\user\AppData\Local\EchoScopeRadar\instalacion.env
-C:\Users\user\AppData\Local\EchoScopeRadar\administracion.sqlite
 ```
 
 La instalación configura una tarea `EchoScopeRadar-<SID de la cuenta>` al **iniciar sesión en Windows**, con `--no-browser`, sin ventana ni navegador, sin límite de 72 horas y sin detenerse por pasar a batería. La tarea ignora intentos simultáneos y reintenta hasta diez veces ante un fallo del proceso. Una salida normal elegida desde la aplicación no provoca un reinicio inmediato.
@@ -21,7 +26,7 @@ Si Windows no permite registrar la tarea con esta cuenta, el instalador utiliza 
 
 Con los permisos actuales esto **no es un servicio anterior al inicio de sesión**. Si nadie inicia sesión, la aplicación de esta cuenta no arranca. Para una instalación que deba capturar antes de iniciar sesión hay que preparar una cuenta de servicio y una tarea al inicio del sistema con un administrador. No se guardan contraseñas de Windows ni se configura ejecución como SYSTEM.
 
-Para instalar o actualizar desde una distribución descomprimida:
+Antes del inicio automático, prepará PostgreSQL y las migraciones. Configurá `instalacion.env` en el directorio de datos: el instalador puede crear una plantilla, pero no sustituye los valores CAMBIAR. Para instalar o actualizar desde una distribución descomprimida:
 
 ```powershell
 powershell -NoProfile -File .\install-windows-startup.ps1
@@ -37,10 +42,10 @@ La copia de cada versión se conserva en una carpeta distinta. Para actualizar, 
 
 ## Linux
 
-La distribución `EchoScopeRadar-0.15.0-linux-x86_64.tar.gz` contiene un ejecutable Linux y sus bibliotecas en `_internal`. Se compiló para Linux **x86_64 con glibc 2.36 o posterior**, por ejemplo Debian 12 y Ubuntu 24.04. No es para ARM, Alpine/musl ni macOS. Conservá toda la carpeta extraída.
+La distribución `EchoScopeRadar-0.20.1-linux-x86_64.tar.gz` contiene un ejecutable Linux y sus bibliotecas en `_internal`. Se compiló para Linux **x86_64 con glibc 2.36 o posterior**, por ejemplo Debian 12 y Ubuntu 24.04. No es para ARM, Alpine/musl ni macOS. Conservá toda la carpeta extraída.
 
 ```sh
-tar -xzf EchoScopeRadar-0.15.0-linux-x86_64.tar.gz
+tar -xzf EchoScopeRadar-0.20.1-linux-x86_64.tar.gz
 cd EchoScopeRadar-linux-x86_64
 ./abrir-echoscope.sh
 ```
@@ -51,7 +56,7 @@ Para un servicio que arranque al encender Linux, sin esperar una sesión gráfic
 sudo ./install-linux-service.sh TU_USUARIO
 ```
 
-El instalador coloca el programa en `/opt/echoscope-radar`, crea y habilita `echoscope-radar.service` con systemd y lo ejecuta bajo ese usuario. Los datos se conservan en `~TU_USUARIO/.local/share/EchoScopeRadar`; el archivo de configuración es `instalacion.env` dentro de esa carpeta. Requiere una distribución con systemd y acceso sudo; no se instala un servicio en el equipo Windows por generar el paquete Linux.
+Antes de instalar el servicio, prepará PostgreSQL, migraciones y la configuración persistente `instalacion.env` del usuario de ejecución con una conexión válida. El instalador coloca el programa en `/opt/echoscope-radar`, crea y habilita `echoscope-radar.service` con systemd y lo ejecuta bajo ese usuario. Los datos se conservan en `~TU_USUARIO/.local/share/EchoScopeRadar`; el archivo de configuración es `instalacion.env` dentro de esa carpeta. Requiere una distribución con systemd y acceso sudo; no se instala un servicio en el equipo Windows por generar el paquete Linux.
 
 ```sh
 sudo systemctl status echoscope-radar
@@ -76,9 +81,11 @@ Los parámetros ya están centralizados en **instalacion.env**. La precedencia e
 
 **ORIGIN no es una configuración de DNS ni convierte por sí solo la edición local en un servidor público.** Para utilizar un dominio en red se habilita el modo servidor con cuentas, TLS y los parámetros anteriores, siguiendo [servidor.md](servidor.md). El DNS debe apuntar a la dirección del servidor y el certificado debe corresponder al dominio. Para ocultar el puerto en la dirección pública se utiliza HTTPS en 443, normalmente mediante un proxy configurado por el administrador. El puerto interno del motor puede seguir siendo 8765.
 
-El modo servidor crea bases independientes por cuenta. No cambia automáticamente la base local existente: si se migra a ese modo, hay que planificar la transferencia de datos. No se habilitó acceso remoto ni se modificaron DNS, certificados o firewall en esta entrega.
+El modo servidor aísla cada cuenta en un esquema PostgreSQL independiente. Las
+cuentas y sus espacios deben migrarse antes de iniciar el servidor. Los registros
+operativos se guardan en PostgreSQL; SQLite se conserva como origen de importación.
 
-Las claves API cargadas solo para una sesión no sobreviven al reinicio del proceso. Para captura desatendida, configurá las variables de proveedores necesarias en `instalacion.env` o usá el almacén persistente del modo servidor. No incluyas claves reales al compartir las distribuciones.
+La bóveda persistente cifra claves cuando dispone del cifrador. Windows protege su clave local con DPAPI; Linux utiliza un archivo privado salvo clave maestra explícita. Las claves exclusivamente temporales no sobreviven al reinicio. Conservá la clave de cifrado para recuperar la bóveda y revisá el estado de persistencia mostrado por la aplicación. No incluyas claves reales al compartir las distribuciones.
 
 ## Encendido, suspensión y acceso
 
@@ -89,7 +96,7 @@ Después del arranque correspondiente, abrí `http://127.0.0.1:8765/` desde el m
 Windows se genera con `scripts/build-windows.ps1`. Linux se genera dentro de Linux con `sh scripts/build-linux.sh`, o desde este equipo con:
 
 ```powershell
-docker build -f deploy/Dockerfile.linux --output type=local,dest=dist/0.15.0 .
+docker build -f deploy/Dockerfile.linux --output type=local,dest=dist/0.20.1 .
 ```
 
-Las distribuciones se encuentran bajo `dist/0.15.0/`. Windows incluye un ZIP y Linux un TAR.GZ. Los instaladores de inicio automático van incluidos en cada paquete; no se incorporan bases, claves privadas ni archivos `.env` personales.
+Las distribuciones se encuentran bajo `dist/0.20.1/`. Windows incluye un ZIP y Linux un TAR.GZ. Los instaladores de inicio automático van incluidos en cada paquete; no se incorporan bases, claves privadas ni archivos `.env` personales.

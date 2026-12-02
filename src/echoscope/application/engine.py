@@ -9,11 +9,11 @@ from datetime import datetime, timedelta
 from echoscope.domain.models import (
     Availability,
     HistoryQuery,
-    Kind,
     Observation,
     Result,
     State,
     category,
+    event_in_range,
     utcnow,
 )
 from echoscope.domain.rules import evaluate
@@ -69,6 +69,8 @@ class Radar:
         self.ready = asyncio.Event()
         self.controls = asyncio.Lock()
         self.database_ok = True
+        self.active_sources = None
+        self.capture_leaders = {}
         self.last_batch_received: dict[str, float] = {}
 
     async def initialize(self):
@@ -83,6 +85,18 @@ class Radar:
             for name, rules in config.rule_sets.items()
         }
         self.jobs = await self.store.snapshots()
+        if getattr(self.store, "external", False):
+            from echoscope.domain.capture_identity import capture_identity
+
+            leaders = {}
+            for job_id, snapshot in sorted(self.jobs.items(), key=lambda item: (not item[1].job.enabled,item[1].job.interval_s, item[0])):
+                leader = leaders.setdefault(capture_identity(snapshot.source), job_id)
+                self.capture_leaders[job_id] = leader
+            self.active_sources = set()
+            for snapshot in self.jobs.values():
+                if await self.store.source_active(snapshot.source.id):
+                    self.active_sources.add(snapshot.source.id)
+                self.rules[snapshot.job.rule_set] = await self.store.source_rules(snapshot.source.id)
         for key, snapshot in self.jobs.items():
             definition = self.registry[snapshot.source.type]
             if not definition.persistent and snapshot.availability == Availability.LIVE:
@@ -140,6 +154,8 @@ class Radar:
             snapshot
             for key, snapshot in self.jobs.items()
             if key not in self.tasks
+            and self.capture_leaders.get(key, key) == key
+            and (self.active_sources is None or snapshot.source.id in self.active_sources)
             and snapshot.job.enabled
             and not snapshot.paused
             and snapshot.state not in {State.ERROR, State.IDLE}
@@ -204,7 +220,23 @@ class Radar:
 
     def _active(self, key):
         item = self.jobs[key]
-        return item.job.enabled and not item.paused and not self.stopping
+        return (item.job.enabled and not item.paused and not self.stopping
+            and (self.active_sources is None or item.source.id in self.active_sources))
+
+    async def reload_cases(self):
+        """Case edits never restart streams still needed by another case."""
+        if not getattr(self.store,"external",False):
+            return
+        active=set()
+        for snapshot in self.jobs.values():
+            if await self.store.source_active(snapshot.source.id):
+                active.add(snapshot.source.id)
+        async with self.controls:
+            self.active_sources=active
+            for key,event in self.interrupts.items():
+                if self.jobs[key].source.id not in active:
+                    event.set()
+            self._notify()
 
     async def _cycle(self, key: str):
         async with self.controls:
@@ -275,7 +307,9 @@ class Radar:
                 snapshot.source,
                 snapshot.checkpoint,
                 snapshot.job.timeout_s,
-                self.rules[snapshot.job.rule_set],
+                await self.store.source_rules(snapshot.source.id)
+                if getattr(self.store, "external", False)
+                else self.rules[snapshot.job.rule_set],
             )
             method = connector.poll if definition.mode == "poll" else connector.stream
             try:
@@ -346,7 +380,8 @@ class Radar:
             await asyncio.gather(next_batch, stop, return_exceptions=True)
 
     async def _batch(self, key, execution, definition, batch, received_at):
-        rules = self.rules[self.jobs[key].job.rule_set]
+        rules = (await self.store.source_rules(self.jobs[key].source.id)
+            if getattr(self.store, "external", False) else self.rules[self.jobs[key].job.rule_set])
 
         def evaluate_batch():
             matches_by_text = {}
@@ -358,17 +393,17 @@ class Radar:
             return tuple(observations)
 
         observations = await asyncio.to_thread(evaluate_batch)
+        blocked = await self.store.discarded_identities()
+        from echoscope.domain.identity import record_identity
+
+        observations = tuple(
+            item for item in observations if record_identity(item.message) not in blocked
+        )
         async with self.controls:
             current = self.jobs[key]
-            if current.job.relevant_only and current.source.tracking not in {"all", "owned"}:
-                observations = tuple(
-                    item
-                    for item in observations
-                    if item.matches
-                    or item.message.kind == Kind.PRESS_COMMENT
-                    or (current.source.type in {"press_feed", "press_page"}
-                        and item.message.kind == Kind.REVIEW)
-                )
+            # Persist only matches to the configured whitelist, for every platform.
+            if not getattr(self.store, "external", False):
+                observations = tuple(item for item in observations if item.matches)
             snapshot = replace(
                 current,
                 checkpoint=batch.checkpoint,
@@ -387,24 +422,41 @@ class Radar:
                 coverage_gap=batch.coverage_gap,
             )
             if not definition.persistent:
-                self._remember(snapshot, observations)
+                if getattr(self.store, "external", False):
+                    equivalents=await self.store.equivalent_sources(snapshot.source.id)
+                    for case in await self.store.cases():
+                        if case["state"] == "running" and equivalents.intersection(case["sources"]):
+                            from echoscope.application.config import RuleSpec
+                            case_rules = tuple(RuleSpec.model_validate(s).compile() for s in case["rules"])
+                            self._remember(snapshot, tuple(Observation(o.message, evaluate(o.message.text, case_rules)) for o in observations), case_id=case["id"])
+                else:
+                    self._remember(snapshot, observations)
             self.jobs[key] = snapshot
-            LOG.info("batch_committed job=%s received=%d stored=%d alerts=%d partial=%s detail=%s",
-                     key, len(batch.messages), len(observations),
-                     sum(any(m.confirmed for m in o.matches) for o in observations),
-                     batch.coverage_gap, batch.detail or "OK")
+            LOG.info(
+                "batch_committed job=%s received=%d stored=%d alerts=%d partial=%s detail=%s",
+                key,
+                len(batch.messages),
+                len(observations),
+                sum(any(m.confirmed for m in o.matches) for o in observations),
+                batch.coverage_gap,
+                batch.detail or "OK",
+            )
             if observations:
                 self.last_batch_received[key] = received_at
             self._notify()
 
-    def _remember(self, snapshot, observations):
+    def _remember(self, snapshot, observations, case_id=None):
         window = self.session.setdefault(snapshot.job.id, {})
         for item in observations:
-            key = item.message.origin, item.message.external_id, item.message.text
+            from echoscope.domain.identity import record_identity
+
+            key = (case_id, record_identity(item.message)) if case_id else record_identity(item.message)
+            if key in window and window[key].observation.message.text != item.message.text:
+                del window[key]
             if key not in window:
                 self.session_sequence -= 1
                 window[key] = Result(
-                    self.session_sequence, snapshot.job.id, snapshot.source.id, item
+                    self.session_sequence, snapshot.job.id, snapshot.source.id, item, case_id
                 )
             if len(window) > self.settings.session_message_limit:
                 del window[next(iter(window))]
@@ -537,6 +589,7 @@ class Radar:
                 for item in window
                 if (
                     (query.source_id is None or item.source_id == query.source_id)
+                    and (query.case_id is None or item.case_id == query.case_id)
                     and (
                         not query.text
                         or query.text.casefold() in item.observation.message.text.casefold()
@@ -568,6 +621,7 @@ class Radar:
                     )
                     and (query.since is None or item.observation.message.captured_at >= query.since)
                     and (query.until is None or item.observation.message.captured_at <= query.until)
+                    and event_in_range(item.observation.message, query)
                     and (query.before is None or item.id > query.before)
                 )
             ][: query.limit]

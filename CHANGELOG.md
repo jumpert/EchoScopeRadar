@@ -1,5 +1,53 @@
 # Historial de versiones
 
+## Cambios sin empaquetar
+
+- Envíos de IA con contexto y registro persistente por intento, consulta de estado, indicador de espera y alternativas probadas autorizadas; cambio limitado a errores de cuota/saldo.
+- Los paquetes 0.20.1 existentes no contienen estos cambios.
+
+
+## 0.20.1
+
+- Selector Casos plegable con asunto visible y proyección sin controles de administración.
+- Ajustes del editor de casos, selección de todas las fuentes y corrección de recarga de listas por contexto.
+- Guía de Inteligencia y reportes, sugerencias de conexión IA y desplazamiento del contenido sin superposición del pie.
+- Paquetes Windows y Linux regenerados. Documentación revisada posteriormente en el repositorio: las copias de los paquetes ya generados conservan su fecha de compilación.
+- No se declara validación integral de navegador, proveedores reales ni capacidad web/PostgreSQL bajo carga.
+
+
+## 0.20.0
+
+- PostgreSQL externo con migraciones independientes, roles separados e importación SQLite 001–005 en lectura. Validación por hashes y ensayo de restauración antes del cambio de conexión.
+- Hasta tres casos simultáneos, cada uno con asunto y lista blanca versionada. Fuentes compartidas, pestañas independientes, pausa por caso y archivo sin pérdida del historial.
+- Evidencia y decisiones conservadas; descarte reversible y reevaluaciones retrospectivas explícitas. Identidad estable ante cambios de URL y preservación de cada captura importada.
+- Informes generales y por caso con métricas, hallazgos calculados y anexos de evidencia. Síntesis con OpenAI, Claude, Gemini, servicios compatibles y Ollama, sujetas a revisión y aprobación humana; intercambio manual de paquetes.
+
+## 0.19.0
+
+- Métricas con distribución de tres filas o una a tres columnas, orden por arrastre o flechas, ancho y alto ajustables, ampliación individual y pantalla completa. Preferencias conservadas en el navegador.
+- Fuentes con fecha de alta; las antiguas indican el primer registro conocido sin inventar fecha original. Modalidad recurrente o transitoria y plazo de mantenimiento con avisos por color y texto.
+- Agenda de directos programados de YouTube por lista blanca, canales configurados y enlaces concretos, con caché persistente y consultas en segundo plano cada 30 minutos mientras el seguimiento está activo.
+
+## 0.18.0
+
+- Rediseño de Métricas: línea temporal, dona de tono, puntos comparativos, ranking de recursos, distribución apilada y barras.
+- Resumen general, filtros plegables independientes, valores exactos en tablas, leyendas y gráficos adaptados a todos los temas.
+- Evolución diaria UTC completa los días sin capturas con cero; proporciones calculadas sobre el total, incluyendo categorías fuera del límite como Otras.
+
+## 0.17.0
+
+- Una sola entrada por publicación, conservando su última edición; migración de duplicados existentes.
+- La ingesta conserva únicamente coincidencias con la lista blanca en todas las plataformas.
+- Descartar elimina contenido y coincidencias; una huella impide volver a recogerlo.
+- Nueva pestaña Métricas con seis gráficos ajustables y actualización cada diez segundos.
+
+## 0.16.0
+
+- Fecha completa sobre la hora en noticias, videos, comentarios, alertas, conversaciones, detalles y consulta de datos; se identifica publicación o captura cuando el proveedor no informa fecha.
+- Alertas ampliables para trabajar en un panel grande; Restaurar o Escape devuelve el tamaño habitual.
+- Filtro de la mesa por un día o rango, aplicado a todos los paneles y alertas según la misma fecha del evento que se muestra. Usa hora local; una sola fecha incluye el día completo.
+- Fechas completas también en las vistas anteriores de escritorio y terminal y en el PDF de alertas.
+
 ## 0.15.0
 
 - Instalador de inicio automático Windows por cuenta, con tarea al iniciar sesión y alternativa de Inicio de Windows si faltan permisos.

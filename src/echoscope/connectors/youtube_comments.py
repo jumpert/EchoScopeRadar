@@ -39,6 +39,7 @@ class Video:
     title: str
     channel: str
     description: str = ""
+    published_at: str | None = None
 
 
 def video_id(value: str) -> str:
@@ -243,6 +244,7 @@ async def find_videos(terms, credential, *, live=False):
             item["snippet"]["title"],
             item["snippet"].get("channelTitle", ""),
             item["snippet"].get("description") or "",
+            item["snippet"].get("publishedAt"),
         )
         for item in data.get("items", [])
         if VIDEO_ID.fullmatch(item.get("id", {}).get("videoId", ""))

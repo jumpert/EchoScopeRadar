@@ -206,6 +206,8 @@ class TopicDiscovery:
                     "url": public_result_url(message.url or ""),
                     "source": source.label or source.id,
                     "excerpt": excerpt,
+                    "date": (message.published_at or message.captured_at).isoformat(),
+                    "published": message.published_at.isoformat() if message.published_at else None,
                     "kind": "article"
                     if category(message.kind, message.origin) == "news"
                     else "feed",
@@ -222,6 +224,8 @@ class TopicDiscovery:
                 "url": f"https://www.youtube.com/watch?v={item.id}",
                 "source": item.channel or "YouTube",
                 "excerpt": item.description,
+                "date": item.published_at,
+                "published": item.published_at,
                 "kind": "live" if live else "video",
             }
             for item in await self.service.search(terms, live=live)

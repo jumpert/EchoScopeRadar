@@ -125,6 +125,19 @@ class HistoryQuery:
     category: str | None = None
     review_only: bool = False
     exclude_kind: Kind | None = None
+    event_since: datetime | None = None
+    event_until: datetime | None = None  # Exclusive, so complete days include subsecond events.
+    case_id: str | None = None
+    list_revision: str | None = None
+    include_history: bool = False
+    evaluated_until: datetime | None = None
+
+
+def event_in_range(message: Message, query: HistoryQuery) -> bool:
+    timestamp = message.published_at or message.captured_at
+    return (query.event_since is None or timestamp >= query.event_since) and (
+        query.event_until is None or timestamp < query.event_until
+    )
 
 
 def category(kind: Kind, origin: str) -> str:
@@ -149,3 +162,9 @@ class Result:
     job_id: str
     source_id: str
     observation: Observation
+    case_id: str | None = None
+    evaluation_id: int | None = None
+    list_revision: str | None = None
+    evaluation_mode: str = "capture"
+    evaluated_at: str | None = None
+    publication_identity: str | None = None

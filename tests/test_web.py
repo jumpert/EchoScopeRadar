@@ -102,7 +102,13 @@ async def test_local_dashboard_connects_streams_settings_and_controls(tmp_path, 
         assert response.status == 200
         assert "Mesa de monitoreo" in await response.text()
         assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
-        for path in ("/app.css", "/app.js", "/ciberdefensa.png"):
+        for path in (
+            "/app.css",
+            "/app.js",
+            "/metrics.js",
+            "/source-maintenance.js",
+            "/ciberdefensa.png",
+        ):
             assert (await client.get(path)).status == 200
         assert (await client.get("/api/bootstrap", headers={"Host": "otro.example"})).status == 421
         assert (
@@ -144,7 +150,7 @@ async def test_local_dashboard_connects_streams_settings_and_controls(tmp_path, 
         async with asyncio.timeout(8):
             while True:
                 data = await (await client.get("/api/board?panels=live,press,reviews")).json()
-                if all(data["panels"].values()):
+                if all(data["panels"].values()) and len(data["panels"]["live"]) > 1:
                     break
                 await asyncio.sleep(0.1)
         assert data["running"]

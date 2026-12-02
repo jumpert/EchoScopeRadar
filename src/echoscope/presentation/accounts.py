@@ -12,6 +12,19 @@ from cryptography.fernet import Fernet
 
 from echoscope.settings import runtime_settings
 
+
+def postgres_accounts():
+    value = runtime_settings().database_url
+    return value.get_secret_value() if value and value.get_secret_value().startswith("postgresql") else None
+
+
+def account_connection(target):
+    import psycopg
+    from sqlalchemy.engine import make_url
+
+    url = make_url(target).set(drivername="postgresql")
+    return psycopg.connect(url.render_as_string(hide_password=False), connect_timeout=5)
+
 USER = re.compile(r"[a-z0-9][a-z0-9_.-]{2,39}\Z")
 COOKIE = "__Host-echoscope"
 
@@ -28,6 +41,11 @@ def set_password(root, username, password):
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     salt = secrets.token_bytes(16)
     digest = password_digest(password, salt)
+    if target := postgres_accounts():
+        with account_connection(target) as conn:
+            conn.execute("INSERT INTO radar_auth.account(name,salt,digest) VALUES(%s,%s,%s) "
+                "ON CONFLICT(name) DO UPDATE SET salt=excluded.salt,digest=excluded.digest", (username,salt,digest))
+        return
     with closing(sqlite3.connect(root / "accounts.sqlite")) as conn, conn:
         conn.execute(
             "CREATE TABLE IF NOT EXISTS account (name TEXT PRIMARY KEY, salt BLOB, digest BLOB)"
@@ -38,13 +56,15 @@ def set_password(root, username, password):
 class Accounts:
     def __init__(self, root, origin, master_key, factory, *, auto_start=False):
         self.settings = runtime_settings()
-        if not (root / "accounts.sqlite").is_file():
+        self.postgres = postgres_accounts()
+        if not self.postgres and not (root / "accounts.sqlite").is_file():
             raise ValueError("Creá al menos una cuenta antes de iniciar el servidor.")
-        with closing(sqlite3.connect(root / "accounts.sqlite")) as conn:
-            self.users = {
-                name: (salt, digest)
-                for name, salt, digest in conn.execute("SELECT name,salt,digest FROM account")
-            }
+        if self.postgres:
+            with account_connection(self.postgres) as conn:
+                self.users = {name: (bytes(salt),bytes(digest)) for name,salt,digest in conn.execute("SELECT name,salt,digest FROM radar_auth.account")}
+        else:
+            with closing(sqlite3.connect(root / "accounts.sqlite")) as conn:
+                self.users = {name: (salt, digest) for name, salt, digest in conn.execute("SELECT name,salt,digest FROM account")}
         self.master = base64.b64decode(master_key, altchars=b"-_", validate=True)
         if len(self.master) != 32:
             raise ValueError(
@@ -104,12 +124,18 @@ class Accounts:
                     raise ValueError("Se alcanzó la capacidad de espacios activos del servidor.")
                 digest = hmac.digest(self.master, b"echoscope-vault:" + username.encode(), "sha256")
                 directory = hashlib.sha256(username.encode()).hexdigest()
+                store_options = {}
+                if self.postgres:
+                    from echoscope.storage.postgres import Store, workspace_schema
+
+                    store_options["store"] = Store(self.postgres, schema=workspace_schema(username), actor=username)
                 state = self.factory(
-                    self.root / "users" / directory / "radar.sqlite",
+                    self.postgres or self.root / "users" / directory / "radar.sqlite",
                     False,
                     self.auto_start,
                     username=username,
                     cipher=Fernet(base64.urlsafe_b64encode(digest)),
+                    **store_options,
                 )
                 await state.open()
                 self.workspaces[username] = state
@@ -118,6 +144,9 @@ class Accounts:
     async def lifecycle(self, _app):
         try:
             for username in self.users:
+                if self.postgres:
+                    await self.workspace(username)
+                    continue
                 directory = hashlib.sha256(username.encode()).hexdigest()
                 path = self.root / "users" / directory / "radar.sqlite"
                 if not path.is_file():
@@ -130,4 +159,4 @@ class Accounts:
                     await self.workspace(username)
             yield
         finally:
-            await asyncio.gather(*(state.service.close() for state in self.workspaces.values()))
+            await asyncio.gather(*(state.close() for state in self.workspaces.values()))

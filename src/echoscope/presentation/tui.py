@@ -355,8 +355,9 @@ class RadarConsole(App):
         )
         text = Text(LABELS[matches[0].severity], style=STYLES[matches[0].severity][1])
         terms = " · ".join(dict.fromkeys(line(match.term) for match in matches))
-        when = row.observation.message.captured_at.astimezone()
-        text.append(f"  {when:%H:%M:%S} · {line(row.source_id)} · {terms}")
+        message = row.observation.message
+        when = (message.published_at or message.captured_at).astimezone()
+        text.append(f"  {when:%d/%m/%Y}\n{when:%H:%M:%S} · {line(row.source_id)} · {terms}")
         return Option(text, id=str(row.id))
 
     @on(OptionList.OptionSelected)

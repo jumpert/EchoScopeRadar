@@ -17,7 +17,7 @@ with tarfile.open(archive) as bundle:
 package = root / "EchoScopeRadar-linux-x86_64"
 subprocess.run(["sh", "-n", str(package / "install-linux-service.sh")], check=True)
 environment = os.environ | {"ECHOSCOPE_DATA_DIR": str(root / "data")}
-worker = subprocess.Popen([str(package / "EchoScopeRadar"), "--demo", "--no-browser", "--port", "18765"],
+worker = subprocess.Popen([str(package / "EchoScopeRadar"), "--demo", "--db",str(root/"practice.sqlite"), "--no-browser", "--port", "18765"],
                           env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 try:
     endpoint = "http://127.0.0.1:18765"
@@ -31,7 +31,7 @@ try:
             if worker.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError(worker.communicate(timeout=5)[0].decode())
             time.sleep(.2)
-    assert bootstrap["version"] == "0.15.0" and bootstrap["practice"]
+    assert bootstrap["version"] == archive.name.removeprefix("EchoScopeRadar-").removesuffix("-linux-x86_64.tar.gz") and bootstrap["practice"]
     time.sleep(2)
     request = urllib.request.Request(endpoint + "/api/data-storage", data=b"{}", headers={
         "Origin": endpoint, "Content-Type": "application/json",

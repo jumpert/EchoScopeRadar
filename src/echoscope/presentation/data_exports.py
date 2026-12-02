@@ -30,6 +30,10 @@ COLUMNS = {
     "tone": "Tono estimado",
     "url": "Enlace",
     "resource": "Recurso",
+    "case_id": "Caso",
+    "list_revision": "Revisión de lista",
+    "evaluation_mode": "Origen de evaluación",
+    "evaluated_at": "Evaluado (UTC)",
 }
 LABELS = {
     "all": "Todos",

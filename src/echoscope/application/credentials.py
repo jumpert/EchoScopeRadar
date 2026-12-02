@@ -14,6 +14,11 @@ PROVIDERS = {
     "tavily": ("Tavily", "ECHOSCOPE_TAVILY_KEY"),
     "serper": ("Google mediante Serper", "ECHOSCOPE_SERPER_KEY"),
     "disqus": ("Disqus · comentarios", "ECHOSCOPE_DISQUS_KEY"),
+    "openai": ("OpenAI", "ECHOSCOPE_OPENAI_KEY"),
+    "anthropic": ("Claude (Anthropic)", "ECHOSCOPE_ANTHROPIC_KEY"),
+    "gemini": ("Gemini", "ECHOSCOPE_GEMINI_KEY"),
+    "compatible": ("API compatible con OpenAI", "ECHOSCOPE_COMPATIBLE_KEY"),
+    "ollama": ("Ollama", "ECHOSCOPE_OLLAMA_KEY"),
 }
 VAULT_ONLY = {
     "Redes sociales": {
@@ -28,9 +33,6 @@ VAULT_ONLY = {
         "bluesky": "Bluesky",
     },
     "Inteligencia artificial": {
-        "openai": "OpenAI",
-        "anthropic": "Anthropic",
-        "gemini": "Google Gemini",
         "azure-openai": "Azure OpenAI",
         "mistral": "Mistral AI",
         "cohere": "Cohere",

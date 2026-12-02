@@ -1,0 +1,101 @@
+{
+  "version": "0.20.1",
+  "review_date": "2026-12-01",
+  "scope": "repository documentation; excludes generated dist artifacts and historical external availability",
+  "local_markdown_links_checked": 116,
+  "historical_documents": 14,
+  "documents": [
+    {
+      "path": "README.md",
+      "sha256": "8f195ab3c657608ada75822a9eb785d7e3febbbd329cd5a283293cf2d9687ae5"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "sha256": "03347c24f5895f13f19c181af578d2c5933f7a40b448fb7ae1acfcd5314301b0"
+    },
+    {
+      "path": "docs/almacenamiento-y-acceso.md",
+      "sha256": "aa07537bde582bbcba02d45b0860aceedcbc8e1808dc9e462fd20d75df34f4b2"
+    },
+    {
+      "path": "docs/auditoria-inicial.md",
+      "sha256": "7f15e3d507f92708916d81975008e3a98847eb264e956c9b33ba37ac87f8a8c7"
+    },
+    {
+      "path": "docs/benchmark-2026-12-01.md",
+      "sha256": "8c042bc4d3030f1bad1d8ae2f5bca57cd432a3b9ddb913a1ea191c5a33b804c9"
+    },
+    {
+      "path": "docs/consulta-base-datos.md",
+      "sha256": "fd9a4c1e40f42d8b8c2d27999f2f9e49c262aefc76a00aabb7c7e87a733199ed"
+    },
+    {
+      "path": "docs/consulta-visual-y-prensa.md",
+      "sha256": "cf5d468caca1392c9333a3e1be8e5315b99773dc9269949627f0fbb27c15a604"
+    },
+    {
+      "path": "docs/documento-funcional.md",
+      "sha256": "15732ee56065f5fac2a0d53bccf28144ec7e3e79bb9da9e224fb2ba5704d4a63"
+    },
+    {
+      "path": "docs/documento-tecnico.md",
+      "sha256": "ca784ecf8521363a2ee057868dc8999a1985faa16400832b364e7ccdb57b2507"
+    },
+    {
+      "path": "docs/fuentes-uruguay-conexiones.md",
+      "sha256": "e29fe79dc2dd4247ce545070756983b5415bdb71e46fbd7b04c37b9c9fee86b6"
+    },
+    {
+      "path": "docs/fuentes-uruguay.md",
+      "sha256": "f7551e3f1cbb5fea97dd16620927395433ad69c9412f318b10f8717d686c4d4b"
+    },
+    {
+      "path": "docs/guia-tecnica-operacion.md",
+      "sha256": "ae44c65600c8f17a8edbfe45704c47e6de3932ad1399cc9bfebb136e70928355"
+    },
+    {
+      "path": "docs/informe-validacion.md",
+      "sha256": "a47c4a5f03a1f8a91f44a17786dd75a80d2908d5283a7a2d4cfcbb18845dc048"
+    },
+    {
+      "path": "docs/inicio-automatico-y-distribuciones.md",
+      "sha256": "41e4e7d97ed64d49f91bf29788dc9fe4eb3ad8c343f57d1f485da780c91c9d48"
+    },
+    {
+      "path": "docs/postgresql-casos-reportes.md",
+      "sha256": "5881db586652b6cf8fd55ff87d09d4a782136b20c0060713f508ef77ad4b0cde"
+    },
+    {
+      "path": "docs/prensa-y-segundo-plano.md",
+      "sha256": "9e6167093702c99cb23880b05a3a5ba2040e5d2e9755dc69910dafaee1c5bef5"
+    },
+    {
+      "path": "docs/README.md",
+      "sha256": "80084d150173b2734ccf60cce9933d89f4c241fd02a8b03a0c298d4feb5cbbef"
+    },
+    {
+      "path": "docs/revision-documental-2026-12-01.md",
+      "sha256": "e89d91d779a473bd91e25b51bd71d31bee1886f649755e837bc5db2794a65e13"
+    },
+    {
+      "path": "docs/servidor.md",
+      "sha256": "c7636987af3e3c0a2988eb2bb16e54dfab4df0c005175d05bcf14492d4d63145"
+    },
+    {
+      "path": "docs/uso-administrativo.md",
+      "sha256": "63cd36843c1faa44d3b136a91b0de2840626bbdd3c9960820bd0a630f1896762"
+    },
+    {
+      "path": "docs/validacion-comentarios.md",
+      "sha256": "a3b24352a6902bd701f44c09173769f9552007bbe17968030230b0f839692feb"
+    },
+    {
+      "path": "deploy/LEEME-PORTABLE.txt",
+      "sha256": "df9424d079c16da62c8d1f2a212ba7bdda70c77473d244d0f0d02e47348cddf3"
+    },
+    {
+      "path": "docs/verificacion-envios-ia.md",
+      "sha256": "f9ec659227d6e50f3f41a9b226b9ec5b2a3d8caa95eb7e62eeda6875b979d515"
+    }
+  ]
+}

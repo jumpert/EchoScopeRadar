@@ -8,7 +8,7 @@ from sqlalchemy.engine import make_url
 from echoscope.settings import runtime_settings
 
 
-def create_store(target):
+def create_store(target, *, schema=None):
     if isinstance(target, Path) or "://" not in str(target):
         from .sqlite import Store
 
@@ -30,6 +30,10 @@ def create_store(target):
         return Store(Path(url.database))
     adapters = entry_points(group="echoscope.storage")
     adapter = next((item for item in adapters if item.name == url.get_backend_name()), None)
+    if adapter is None and url.get_backend_name() == "postgresql":
+        from .postgres import Store
+
+        return Store(url, schema=schema or runtime_settings().database_schema)
     if adapter is None:
         raise ValueError(
             "El motor de base configurado requiere un adaptador de persistencia instalado. "

@@ -39,7 +39,7 @@ def main():
                 raise RuntimeError("Falló CLI " + " ".join(args[:2]))
             return output.stdout
 
-        run("demo", "--headless", "--seconds", "3")
+        run("--db", str(root / "demo.sqlite"), "demo", "--headless", "--seconds", "3")
         results["checks"].append("CLI demo concurrente, configuración y cierre")
         assert run("--db", str(root / "demo.sqlite"), "status").strip()
         history = run("--db", str(root / "demo.sqlite"), "history")
@@ -53,7 +53,15 @@ def main():
         environment["ECHOSCOPE_DEMO_PORT"] = str(port)
         environment["ECHOSCOPE_ENV_FILE"] = str(settings)
         process = subprocess.Popen(
-            [sys.executable, "-m", "echoscope.presentation.web", "--demo", "--no-browser"],
+            [
+                sys.executable,
+                "-m",
+                "echoscope.presentation.web",
+                "--demo",
+                "--db",
+                str(root / "practice.sqlite"),
+                "--no-browser",
+            ],
             env=environment,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

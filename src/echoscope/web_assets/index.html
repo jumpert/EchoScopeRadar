@@ -8,6 +8,9 @@
   <link rel="icon" href="/ciberdefensa.png" type="image/png">
   <link rel="stylesheet" href="/app.css">
   <script src="/app.js" defer></script>
+  <script src="/metrics.js" defer></script>
+  <script src="/source-maintenance.js" defer></script>
+  <script src="/cases.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#workspace">Saltar a los resultados</a>
@@ -28,15 +31,64 @@
   </header>
 
   <main id="workspace" class="workspace">
+    <details id="case-workspace" class="case-workspace" hidden><summary>Casos · <strong id="case-current">Vista general</strong></summary>
+      <div id="case-tabs" role="tablist" aria-label="Casos operativos"></div>
+      <div class="case-toolbar"><span id="case-context" role="status"></span><button id="case-edit" type="button" class="button subtle">Administrar casos y listas</button></div>
+    </details>
     <div class="section-nav" role="tablist" aria-label="Secciones">
       <button type="button" id="tab-board" role="tab" aria-selected="true" aria-controls="board-page" data-page="board">Mesa de monitoreo</button>
+      <button type="button" id="tab-metrics" role="tab" aria-selected="false" aria-controls="metrics-page" data-page="metrics">Métricas</button>
       <button type="button" id="tab-sources" role="tab" aria-selected="false" aria-controls="sources-page" data-page="sources">Fuentes</button>
       <button type="button" id="tab-settings" role="tab" aria-selected="false" aria-controls="settings-page" data-page="settings">Tema y acceso</button>
       <button type="button" id="tab-credentials" role="tab" aria-selected="false" aria-controls="credentials-page" data-page="credentials">Claves API</button>
       <button type="button" id="tab-database" role="tab" aria-selected="false" aria-controls="database-page" data-page="database">Base de datos</button>
+      <button type="button" id="tab-reports" role="tab" aria-selected="false" aria-controls="reports-page" data-page="reports">Inteligencia y reportes</button>
       <span class="edition" id="edition">LOCAL</span>
     </div>
 
+    <section id="reports-page" role="tabpanel" aria-labelledby="tab-reports" hidden>
+      <h1>Inteligencia y evidencia</h1>
+      <p>Prepará un paquete por caso, revisá los hallazgos y aprobá la síntesis antes de incorporarla al PDF. El análisis local funciona sin IA.</p>
+      <details class="report-guide" open><summary>Guía paso a paso · ejemplo de reporte</summary><ol>
+        <li><strong>Elegí el caso y período.</strong> Por ejemplo, seleccioná «Seguridad», Desde 01/11/2026 y Hasta 30/11/2026. Usá America/Montevideo para fechas locales. Preparar evidencia reúne los datos; el botón general prepara un paquete por cada caso.</li>
+        <li><strong>Revisá la evidencia.</strong> Abrí «Evidencia que se enviará» y comprobá fuentes, fechas y referencias. Si solo necesitás un PDF con análisis local, pasá al último paso.</li>
+        <li><strong>Opcional: configurá IA.</strong> Guardá la clave correspondiente en Claves API, elegí una opción sugerida o completá proveedor, modelo y dirección. Probá y guardá la conexión. La prueba usa la API y puede consumir cuota.</li>
+        <li><strong>Generá o importá una síntesis.</strong> Enviar evidencia requiere confirmación. Alternativamente exportá el paquete, usalo en tu herramienta y pegá su respuesta JSON en Intercambio manual.</li>
+        <li><strong>Revisá el borrador.</strong> Elegilo en la lista, contrastá hechos y referencias con la evidencia; editá el JSON si corresponde y aprobá o rechazá.</li>
+        <li><strong>Prepará el PDF.</strong> Elegí el alcance, período y, si corresponde, la síntesis aprobada. Revisá la vista final antes de distribuirla.</li></ol>
+        <p>Las claves son compartidas entre los casos de tu espacio. Los proveedores externos reciben la evidencia seleccionada; revisá sus condiciones y la información antes de enviarla.</p></details>
+      <form id="analysis-period" class="case-toolbar"><label>Caso <select id="analysis-case" required></select></label><label>Desde <input id="analysis-start" type="date" required></label><label>Hasta <input id="analysis-end" type="date" required></label><label>Zona horaria <input id="analysis-zone" value="America/Montevideo" required></label><button class="button primary" type="submit">Preparar evidencia</button></form>
+      <button id="analysis-all" class="button subtle" type="button">Preparar evidencia de todos los casos con el mismo corte</button>
+      <p id="analysis-status" role="status"></p>
+      <details><summary>Proveedor y modelo de IA</summary><form id="ai-config-form" class="source-form">
+        <label>Configuración sugerida <select id="ai-preset"><option value="">Elegir manualmente</option><option value="gemini">Google Gemini · nivel gratuito sujeto a cuenta</option><option value="groq">Groq · nivel gratuito sujeto a cuenta</option><option value="openrouter">OpenRouter · enrutador de modelos gratuitos</option><option value="ollama">Ollama · modelo local instalado</option></select></label>
+        <p>Las opciones son sugerencias, no activan una cuenta ni garantizan disponibilidad. Verificá cuota, tarifa, privacidad y compatibilidad antes de probar. OpenAI y Anthropic requieren comprobar la facturación de sus API.</p>
+        <label>Proveedor <select id="ai-provider"><option value="openai">OpenAI</option><option value="anthropic">Claude / Anthropic</option><option value="gemini">Gemini</option><option value="compatible">Compatible con OpenAI</option><option value="ollama">Ollama local</option></select></label>
+        <label>Modelo <input id="ai-model" maxlength="150" required placeholder="ID del modelo habilitado en tu cuenta"></label><label>Dirección del servicio <input id="ai-endpoint" type="url" placeholder="Vacío utiliza el servicio oficial"></label>
+        <p>Seleccioná la clave en Claves API. El acceso gratuito al chat no implica API gratuita. Ollama local depende de los modelos instalados en esta PC.</p>
+        <button type="submit" class="button subtle">Probar y guardar conexión</button>
+      </form></details>
+      <div class="case-toolbar"><button id="analysis-download" type="button" class="button subtle" disabled>Exportar paquete e instrucciones</button><button id="analysis-generate" type="button" class="button primary" disabled>Enviar evidencia a IA</button><button id="analysis-load" type="button" class="button subtle">Cargar borradores del caso</button></div>
+      <details id="analysis-failover"><summary>Alternativas al agotar la cuota</summary><p>Probá y guardá cada conexión antes de seleccionarla aquí. Se reintentan en el orden mostrado. Solo se cambia por cuota o saldo insuficiente. La misma evidencia se enviará a los servicios autorizados; las tarifas dependen de tu cuenta.</p><button id="analysis-connections" type="button" class="button subtle">Actualizar conexiones probadas</button><div id="analysis-alternatives"></div></details>
+      <section class="analysis-transaction" aria-label="Estado del envío"><progress id="analysis-progress" hidden aria-label="Envío en curso"></progress><p id="analysis-run-state" role="status" aria-live="polite">Sin envíos en esta vista.</p><ol id="analysis-run-events"></ol><button id="analysis-run-recover" type="button" class="button subtle">Consultar último envío de este navegador</button><p>El contexto se conserva como paquete de evidencia e instrucciones, no como una conversación libre. Una respuesta necesita revisión antes de aprobarla.</p></section>
+      <details><summary>Evidencia que se enviará</summary><pre id="analysis-bundle" class="analysis-preview"></pre></details>
+      <label>Borrador <select id="analysis-drafts"><option value="">Seleccioná un borrador</option></select></label>
+      <section id="analysis-review" aria-label="Revisión de la síntesis"></section>
+      <details><summary>Intercambio manual con otras herramientas</summary><label for="analysis-response">Pegar respuesta estructurada del modelo (JSON con referencias E…)</label><textarea id="analysis-response" rows="12" spellcheck="false"></textarea></details>
+      <div class="case-toolbar"><button id="analysis-manual" type="button" class="button subtle">Cargar respuesta manual</button><button id="analysis-approve" type="button" class="button primary">Aprobar síntesis</button><button id="analysis-reject" type="button" class="button subtle">Rechazar borrador</button><button id="analysis-report" type="button" class="button subtle">Preparar PDF</button></div>
+    </section>
+    <section id="metrics-page" role="tabpanel" aria-labelledby="tab-metrics" hidden>
+      <div class="metrics-heading"><div><p class="eyebrow">PANORAMA DE LA ESCUCHA</p><h1>Métricas de seguimiento</h1><p class="metrics-intro">Descubrí quién publica, qué temas aparecen y cómo evoluciona la actividad.</p></div><span class="metrics-live">↻ Actualización cada 10 s</span></div>
+      <div id="metrics-summary" class="metrics-summary" aria-label="Resumen de los últimos 7 días"></div>
+      <p class="metrics-caption">Resumen: últimos 7 días · Publicaciones únicas almacenadas por fecha de captura. Cada panel tiene sus propios filtros. El tono es una estimación automática.</p>
+      <div class="metrics-toolbar" aria-label="Distribución de métricas">
+        <label>Distribución <select id="metrics-layout"><option value="rows3">3 filas</option><option value="3">3 paneles por fila</option><option value="2">2 paneles por fila</option><option value="1">1 panel por fila</option></select></label>
+        <button id="metrics-screen" type="button" class="button subtle">Ampliar pantalla</button>
+        <button id="metrics-reset" type="button" class="button subtle">Restablecer distribución</button>
+        <span class="metadata">Mové con las flechas o arrastrá desde ⠿. Ajustá el alto desde el borde inferior de cada cuadro.</span>
+      </div>
+      <div id="metrics-grid" class="metrics-grid"></div>
+    </section>
     <section id="board-page" role="tabpanel" aria-labelledby="tab-board" class="board-page">
       <div class="board-heading">
         <div><p class="eyebrow">CENTRO DE ESCUCHA</p><h1>Mesa de monitoreo</h1></div>
@@ -48,7 +100,7 @@
         </div>
       </div>
       <div class="projection-bar" id="projection-bar" hidden>
-        <span>EchoScope Radar</span><button id="projection-restore" class="text-button" type="button" hidden>Restaurar paneles</button>
+        <span id="projection-case">Vista general</span><button id="projection-restore" class="text-button" type="button" hidden>Restaurar paneles</button>
         <button id="exit-projection" class="text-button" type="button">Salir de proyección <kbd>Esc</kbd></button>
       </div>
       <div class="toolbar">
@@ -64,12 +116,21 @@
           <button id="freeze" class="button subtle" type="button" aria-pressed="false" title="Pausar solo la vista">Congelar vista</button>
         </div>
       </div>
+      <form id="board-dates" class="board-dates" aria-label="Filtrar mesa por fecha">
+        <label>Desde <input id="board-start" type="date"></label>
+        <label>Hasta <input id="board-end" type="date"></label>
+        <button type="submit" class="button subtle">Aplicar fechas</button>
+        <button id="board-today" type="button" class="text-button">Hoy</button>
+        <button id="board-clear-dates" type="button" class="text-button">Todas las fechas</button>
+        <span id="board-date-status" class="metadata" role="status">Sin límite de fecha · hora local</span>
+      </form>
       <div id="panels" class="panels" aria-label="Flujos de monitoreo"></div>
       <section id="alert-panel" class="alert-panel" aria-labelledby="alerts-title">
         <header class="alert-head">
           <div class="alert-title"><span aria-hidden="true">◇</span><h2 id="alerts-title">Alertas</h2><span class="badge" id="alert-count">0</span></div>
           <div class="alert-controls">
             <button type="button" class="text-button" id="alert-review" aria-pressed="false">Para revisar</button>
+            <button type="button" class="text-button" id="expand-alerts" aria-expanded="false" aria-controls="alert-panel">Ampliar alertas</button>
             <button type="button" class="text-button" id="hide-alerts" aria-expanded="true" aria-controls="alert-content">Ocultar</button>
           </div>
         </header>
@@ -97,6 +158,11 @@
       </form>
       <p class="metadata">Arrastrá desde ⠿ para ordenar o mover una fuente. También podés usar las flechas o el selector de categoría.</p>
       <p id="source-layout-status" class="feedback" role="status"></p>
+      <details class="upcoming-section" open><summary>Agenda · directos programados</summary>
+        <p class="metadata">YouTube público, relacionado con la lista blanca y directos concretos que ya seguís. Consulta automática cada 30 minutos mientras el seguimiento esté activo, incluso sin navegador.</p>
+        <button id="upcoming-refresh" class="button subtle" type="button">Consultar agenda</button>
+        <p id="upcoming-status" class="metadata" role="status"></p><div id="upcoming-list"></div>
+      </details>
       <div id="source-rows"></div>
     </section>
 
@@ -135,7 +201,7 @@
       </section>
       <dialog id="storage-confirm-dialog"><h2>Confirmar limpieza</h2><p id="storage-preview"></p><p>Se eliminarán definitivamente esos registros y sus alertas asociadas. Podés exportar la consulta antes de continuar. Esta acción no se puede deshacer.</p><button type="button" id="storage-confirm" class="button">Eliminar datos antiguos</button><button type="button" data-close="storage-confirm-dialog" class="button subtle">Cancelar</button></dialog>
       <div class="section-heading"><div><p class="eyebrow">HISTORIAL ALMACENADO · SOLO LECTURA</p><h1>Base de datos</h1><p>Consultá noticias y comentarios guardados y descargá los resultados de tu cuenta.</p></div></div>
-      <details class="inline-guide"><summary>¿Cómo hago una consulta?</summary><ol><li>Elegí fechas, una fuente o palabras del contenido. Podés combinar varios filtros.</li><li>Presioná Consultar. Abrí «Ver contenido» para leer el registro completo o usá Siguiente para avanzar.</li><li>Elegí Excel, CSV o PDF y presioná Exportar consulta. Se descargan todos los resultados del filtro, no solo esta página.</li></ol><p>No se modifica ni elimina información. Las fechas corresponden a la captura en UTC. Las vistas previas y los conectores de solo sesión no aparecen aquí. Los chats de YouTube sí se guardan. La retención puede eliminar datos antiguos. El tono es una estimación automática, no una verificación humana.</p><p>Hasta 5.000 registros o 20 MB por exportación; PDF hasta 1.000. Si se supera el límite, acotá los filtros. No se exportan claves ni contraseñas.</p></details>
+      <details class="inline-guide"><summary>¿Cómo hago una consulta?</summary><ol><li>Elegí fechas, una fuente o palabras del contenido. Podés combinar varios filtros.</li><li>Presioná Consultar. Abrí «Ver contenido» para leer el registro completo o usá Siguiente para avanzar.</li><li>Elegí Excel, CSV o PDF y presioná Exportar consulta. Se descargan todos los resultados del filtro, no solo esta página.</li></ol><p>No se modifica ni elimina información. Las fechas corresponden a la captura en UTC. Las vistas previas y los conectores de solo sesión no aparecen aquí. Los chats exclusivamente de sesión no se guardan. En PostgreSQL la evidencia se conserva hasta eliminar explícitamente su caso. El tono es una estimación automática, no una verificación humana.</p><p>Hasta 5.000 registros o 20 MB por exportación; PDF hasta 1.000. Si se supera el límite, acotá los filtros. No se exportan claves ni contraseñas.</p></details>
       <form id="database-form" class="database-filters card">
         <label>Palabras en el contenido<input id="db-text" type="search" maxlength="200" placeholder="Ejemplo: defensa"></label>
         <label>Fuente<select id="db-source"><option value="">Todas las fuentes</option></select></label>
@@ -145,6 +211,8 @@
         <label>Revisión<select id="db-review"><option value="all">Todas</option><option value="open">Sin verificar</option><option value="verified">Verificadas</option><option value="threat">Amenazas</option><option value="dismissed">Descartadas</option></select></label>
         <label>Tono estimado<select id="db-tone"><option value="all">Todos</option><option value="negative">Negativo</option><option value="positive">Positivo</option><option value="mixed">Mixto</option><option value="neutral">Neutro</option></select></label>
         <label class="db-check"><input id="db-matches" type="checkbox"> Solo coincidencias confirmadas</label>
+        <label class="db-check"><input id="db-history" type="checkbox"> Incluir versiones y evaluaciones anteriores</label>
+        <label>Revisión de lista<input id="db-revision" maxlength="64" placeholder="Todas; ID disponible en el historial del caso"></label>
         <div class="input-row"><button class="button primary" type="submit">Consultar</button><button id="db-reset" class="button subtle" type="button">Limpiar filtros</button></div>
       </form>
       <div class="database-actions"><p id="db-status" class="feedback" role="status" aria-live="polite">Elegí los filtros y presioná Consultar.</p><div class="input-row"><label for="db-format" class="sr">Formato de exportación</label><select id="db-format"><option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV</option><option value="pdf">PDF</option></select><button id="db-export" class="button subtle" type="button" disabled>Exportar consulta</button></div></div>
@@ -193,6 +261,8 @@
     <div class="dialog-head"><div><p class="eyebrow">EXPORTACIÓN</p><h2 id="report-title">Reporte de alertas</h2></div><button type="button" class="icon-button" data-close="report-dialog" aria-label="Cerrar reporte">×</button></div>
     <p class="metadata">El resumen para imprimir empieza por las alertas que requieren atención. Las cifras cubren todo el período elegido; las fechas de captura se expresan en UTC.</p>
     <form id="report-form" class="source-form">
+      <label for="report-case">Alcance</label><select id="report-case"><option value="">General: sección independiente por caso</option></select>
+      <label for="report-approved">Síntesis aprobadas</label><select id="report-approved" multiple aria-describedby="report-approved-help"></select><p id="report-approved-help">Opcional. Elegí una por caso. El período, zona horaria y fecha de corte deben coincidir.</p>
       <label for="report-start">Desde</label><input type="date" id="report-start" required>
       <label for="report-end">Hasta</label><input type="date" id="report-end" required>
       <label for="report-layout">Formato</label><select id="report-layout"><option value="brief">Resumen para imprimir</option><option value="complete">Detalle completo</option></select>
@@ -207,6 +277,10 @@
       <input type="hidden" id="source-id">
       <input type="hidden" id="source-parent">
       <label for="source-name">Nombre visible</label><input id="source-name" maxlength="80" required>
+      <p id="source-created" class="metadata"></p>
+      <label for="source-lifecycle">Permanencia de la fuente</label><select id="source-lifecycle"><option value="recurrent">Recurrente</option><option value="transient">Transitoria · evento puntual</option></select>
+      <label for="source-maintenance-days">Revisar fuente transitoria después de (días)</label><input id="source-maintenance-days" type="number" min="1" max="365" value="7" required>
+      <p class="metadata">Verde: vigente. Amarillo: alcanzó el 70 % del plazo. Rojo: plazo cumplido. La revisión no elimina ni detiene fuentes automáticamente.</p>
       <label for="source-type">Tipo de fuente</label><select id="source-type" required></select>
       <label for="source-tracking">Modalidad de seguimiento</label><select id="source-tracking"><option value="all">Todas las publicaciones y sus comentarios</option><option value="topic">Por tema · títulos relacionados</option><option value="owned">Cuenta propia · seguimiento permanente</option></select>
       <details class="inline-guide"><summary>Cómo registrar una cuenta propia</summary><ol><li>Elegí la plataforma o el tipo de fuente y pegá el enlace del canal o página que administrás.</li><li>En YouTube, usá el enlace /channel/ID o el @nombre del canal. La aplicación resuelve el recurso al consultar.</li><li>Elegí Cuenta propia y guardá. Esta declaración permite consultar publicaciones aunque su título no contenga palabras de la lista.</li><li>En Claves API, cargá el acceso correspondiente. Las plataformas con acceso pendiente quedan registradas y desactivadas hasta tener conector y permisos.</li><li>En servidor, Iniciar seguimiento guarda la intención de captura. Se recupera al reiniciar y continúa al cerrar sesión.</li></ol><p>La propiedad es declarada por vos. El estado de la última consulta indica si la aplicación pudo acceder al recurso.</p></details>

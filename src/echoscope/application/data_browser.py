@@ -13,6 +13,9 @@ from echoscope.domain.tone import message_tone
 
 
 class DataQuery(StrictModel):
+    case_id: str | None = Field(default=None, max_length=64)
+    list_revision: str | None = Field(default=None, max_length=64)
+    include_history: bool = False
     text: str = Field(default="", max_length=200)
     source: str | None = Field(default=None, max_length=64)
     kind: Kind | None = None
@@ -53,6 +56,10 @@ async def query_data(store, config, fields, *, exporting=False):
     snapshot = min(fields.snapshot or datetime.now(UTC), datetime.now(UTC))
     until = min(datetime.combine(fields.end, time.max, UTC), snapshot) if fields.end else snapshot
     query = HistoryQuery(
+        case_id=fields.case_id,
+        list_revision=fields.list_revision,
+        include_history=fields.include_history,
+        evaluated_until=snapshot,
         text=fields.text or None,
         source_id=fields.source,
         kind=fields.kind,
@@ -97,6 +104,10 @@ async def query_data(store, config, fields, *, exporting=False):
         records.append(
             {
                 "id": item.id,
+                "case_id": item.case_id or "",
+                "list_revision": item.list_revision or "Procedencia histórica desconocida",
+                "evaluation_mode": item.evaluation_mode,
+                "evaluated_at": item.evaluated_at or "",
                 "source_id": item.source_id,
                 "source": sources.get(item.source_id, item.source_id),
                 "kind": message.kind.value,

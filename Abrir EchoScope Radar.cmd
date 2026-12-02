@@ -1,10 +1,14 @@
 @echo off
 setlocal
+if exist "%~dp0.venv\Scripts\pythonw.exe" if exist "%~dp0.env" (
+  start "" "%~dp0.venv\Scripts\pythonw.exe" -m echoscope.presentation.web --env-file "%~dp0.env" %*
+  exit /b 0
+)
 if exist "%~dp0EchoScopeRadar.exe" (
   start "" "%~dp0EchoScopeRadar.exe" %*
   exit /b 0
 )
-set "PACKAGED=%~dp0dist\0.15.0\EchoScopeRadar\EchoScopeRadar.exe"
+set "PACKAGED=%~dp0dist\0.20.1\EchoScopeRadar\EchoScopeRadar.exe"
 if exist "%PACKAGED%" (
   start "" "%PACKAGED%" %*
   exit /b 0

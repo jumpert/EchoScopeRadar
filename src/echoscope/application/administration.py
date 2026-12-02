@@ -10,6 +10,7 @@ from echoscope.connectors.pending import PLATFORMS
 from echoscope.connectors.syndication import public_url
 from echoscope.connectors.youtube_channel import channel_reference, check_access
 from echoscope.connectors.youtube_comments import find_videos, video_id
+from echoscope.domain.models import utcnow
 from echoscope.settings import runtime_settings
 
 from .config import Configuration, Credential, Job, RuleSpec, Source, read_config
@@ -118,7 +119,9 @@ def expand_national_profile(config):
 def expand_press_coverage(config):
     if config.desktop_profile == 3 or RULE_SET not in config.rule_sets:
         return config
-    if not {"telenoche", "subrayado", "montevideo-portal"}.intersection(s.id for s in config.sources):
+    if not {"telenoche", "subrayado", "montevideo-portal"}.intersection(
+        s.id for s in config.sources
+    ):
         return config
     preset = _example("defensa-uruguay.yaml")
     known = {item.id for item in (*config.sources, *config.jobs)}
@@ -127,16 +130,24 @@ def expand_press_coverage(config):
     # Keep explicit topic/owned choices on user sources. The bundled press profile now
     # follows every publication so a reader can introduce a topic absent from its title.
     bundled = {s.id: s for s in preset.sources}
-    sources = [s.model_copy(update={"tracking": "all", "resources_per_cycle": 10})
-               if s.id in bundled and s.type in {"press_feed", "press_page"}
-               and s.params == bundled[s.id].params and s.tracking == "topic" else s
-               for s in sources]
+    sources = [
+        s.model_copy(update={"tracking": "all", "resources_per_cycle": 10})
+        if s.id in bundled
+        and s.type in {"press_feed", "press_page"}
+        and s.params == bundled[s.id].params
+        and s.tracking == "topic"
+        else s
+        for s in sources
+    ]
     added = [s for s in preset.sources if s.id not in known and s.params.get("url") not in urls]
     ids = {s.id for s in added}
-    return config.model_copy(update={
-        "desktop_profile": 3, "sources": [*sources, *added],
-        "jobs": [*config.jobs, *(j for j in preset.jobs if j.source in ids)],
-    })
+    return config.model_copy(
+        update={
+            "desktop_profile": 3,
+            "sources": [*sources, *added],
+            "jobs": [*config.jobs, *(j for j in preset.jobs if j.source in ids)],
+        }
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +163,8 @@ class SourceForm:
     tracking: str = "topic"
     resource_id: str | None = None
     comment_provider: str | None = None
+    lifecycle: str = "recurrent"
+    maintenance_days: int = 7
 
     def models(self, identifier, rule_set, previous=None):
         connector, kind = SOURCE_TYPES[self.type_label]
@@ -206,7 +219,12 @@ class SourceForm:
             elif kind != "REVIEW" or (previous and previous.params.get("url") != endpoint):
                 params.pop("resource_url", None)
         retention = previous.retention_days if previous else 30
-        if connector in {"youtube_comments", "youtube_channel", "youtube_live", "youtube_channel_live"}:
+        if connector in {
+            "youtube_comments",
+            "youtube_channel",
+            "youtube_live",
+            "youtube_channel_live",
+        }:
             retention = min(retention, 7)
         source = Source(
             id=identifier,
@@ -216,6 +234,10 @@ class SourceForm:
             credential=credential,
             retention_days=retention,
             tracking=self.tracking,
+            created_at=previous.created_at if previous else utcnow().isoformat(),
+            creation_basis=previous.creation_basis if previous else "recorded",
+            lifecycle=self.lifecycle,
+            maintenance_days=self.maintenance_days,
             comment_credential=Credential(kind="api_key", env="ECHOSCOPE_DISQUS_KEY")
             if self.comment_provider == "disqus"
             else None,
@@ -240,7 +262,7 @@ class Administration:
     ):
         if path is None and store is None:
             raise ValueError("Se requiere un almacén o una dirección de base de datos.")
-        self.store = store if store is not None else create_store(path)
+        self.store = store if store is not None else create_store(path, schema="radar_practice" if practice else None)
         self.practice = practice
         self.connectors = connectors if connectors is not None else registry()
         self.guard = asyncio.Lock()
@@ -304,6 +326,8 @@ class Administration:
                 self.context = None
                 await context.__aexit__(None, None, None)
                 raise
+            if any(source.created_at is None for source in config.sources):
+                await self.store.configure(config)
             return config
 
     async def close(self):

@@ -2,6 +2,7 @@ import os
 from contextvars import ContextVar
 
 account_secrets: ContextVar[dict[str, str] | None] = ContextVar("account_secrets", default=None)
+selected_case: ContextVar[str | None] = ContextVar("selected_case", default=None)
 
 
 def secrets_for_request():

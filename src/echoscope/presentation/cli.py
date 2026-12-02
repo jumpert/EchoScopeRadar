@@ -24,6 +24,7 @@ from echoscope.domain.models import HistoryQuery, Severity, State
 from echoscope.domain.rules import evaluate
 from echoscope.settings import load_environment, runtime_settings
 
+from .database_cli import app as database_app
 from .render import display, line
 
 app = typer.Typer(
@@ -35,6 +36,7 @@ data_app = typer.Typer(no_args_is_help=True)
 app.add_typer(config_app, name="config")
 app.add_typer(job_app, name="job")
 app.add_typer(data_app, name="data")
+app.add_typer(database_app, name="database")
 
 
 @app.callback()
@@ -54,10 +56,8 @@ def options(
 
 def _store(ctx, demo=False):
     settings = runtime_settings()
-    target = ctx.obj or (
-        settings.data_dir / "demo.sqlite" if demo else settings.database_target("radar.sqlite")
-    )
-    return create_store(target)
+    target = ctx.obj or settings.database_target("radar.sqlite")
+    return create_store(target, schema="radar_practice" if demo else None)
 
 
 def _config(path, connectors=None):
@@ -236,7 +236,13 @@ def doctor(
                 typer.echo(f"Archivo: {store.path}")
                 typer.echo("Conexión de lectura: " + store.path.as_uri() + "?mode=ro")
             else:
-                typer.echo("Motor: adaptador externo configurado")
+                if getattr(store, "external", False):
+                    typer.echo("Motor: PostgreSQL")
+                    typer.echo(
+                        f"Servidor: {store.url.host}:{store.url.port or 5432} · Base: {store.url.database} · Esquema: {store.schema}"
+                    )
+                else:
+                    typer.echo("Motor: adaptador externo configurado")
             return
         async with store.opened():
             config = await store.configuration()
@@ -296,8 +302,23 @@ def history(
     until: str | None = None,
     limit: Annotated[int, typer.Option(min=1, max=500)] = 50,
     before: Annotated[int | None, typer.Option(min=1)] = None,
+    case_id: str | None = None,
+    list_revision: str | None = None,
+    include_history: bool = False,
 ):
-    query = HistoryQuery(job, source, text, severity, _when(since), _when(until), limit, before)
+    query = HistoryQuery(
+        job_id=job,
+        source_id=source,
+        text=text,
+        severity=severity,
+        since=_when(since),
+        until=_when(until),
+        limit=limit,
+        before=before,
+        case_id=case_id,
+        list_revision=list_revision,
+        include_history=include_history,
+    )
 
     async def operation():
         store = _store(ctx)
@@ -350,6 +371,10 @@ def purge(ctx: typer.Context, source: Annotated[str, typer.Option()]):
     async def operation():
         store = _store(ctx)
         async with store.opened(write=True):
+            if getattr(store, "external", False):
+                raise ValueError(
+                    "La evidencia PostgreSQL se conserva hasta eliminar explícitamente su caso desde la administración."
+                )
             await store.purge(source)
 
     asyncio.run(operation())

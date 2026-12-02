@@ -362,8 +362,9 @@ class Desktop:
         mode.pack(side="right")
         mode.bind("<<ComboboxSelected>>", lambda _: self.apply_filter())
         self.result_tree = self._table(
-            results, ("Hora", "Fuente", "Tipo", "Resultado"), (122, 190, 105, 450)
+            results, ("Fecha / hora", "Fuente", "Tipo", "Resultado"), (122, 190, 105, 450)
         )
+        self.result_tree.configure(style="Results.Treeview")
         self.result_tree.bind("<<TreeviewSelect>>", self._detail)
         detail = ttk.Frame(results)
         detail.pack(fill="both", pady=(10, 0))
@@ -568,7 +569,7 @@ class Desktop:
                 (
                     str(item.id),
                     (
-                        when.strftime("%d/%m %H:%M"),
+                        when.strftime("%d/%m/%Y\n%H:%M"),
                         labels.get(item.source_id, item.source_id),
                         (
                             "Para revisar"
@@ -606,7 +607,7 @@ class Desktop:
             message = item.observation.message
             when = (message.published_at or message.captured_at).astimezone()
             self.detail_title.set(
-                f"{safe(message.author or 'Publicación')} · {when:%d/%m/%Y %H:%M}"
+                f"{when:%d/%m/%Y}\n{when:%H:%M} · {safe(message.author or 'Publicación')}"
             )
             self.body.insert("1.0", safe(message.text))
             variants = []
@@ -857,11 +858,7 @@ def main():
     from .lifecycle import configure_logging
 
     configure_logging(settings.data_dir, practice=args.demo)
-    path = args.db or (
-        settings.data_dir / "practica.sqlite"
-        if args.demo
-        else settings.database_target("administracion.sqlite")
-    )
+    path = args.db or settings.database_target("administracion.sqlite")
     root = tk.Tk()
     root.iconphoto(
         True,

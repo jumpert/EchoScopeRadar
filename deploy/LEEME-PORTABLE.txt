@@ -1,0 +1,42 @@
+EchoScope Radar 0.20.1 - Windows / Linux x86_64
+
+Extraer TODO el archivo distribuible antes de ejecutar. Conservar _internal y tools.
+No hace falta instalar Python. PostgreSQL es un servicio externo y no está incluido.
+
+1. Copiar .env.example (Windows) o instalacion.env.example (Linux) a .env.
+2. Configurar ECHOSCOPE_DATABASE_URL y ECHOSCOPE_DATABASE_SCHEMA.
+   No distribuir el archivo .env con contraseñas reales.
+3. En una base nueva, aplicar las migraciones con el rol propietario:
+
+   Windows:
+     EchoScopeRadar-CLI.cmd database init
+     EchoScopeRadar-CLI.cmd database init --schema radar_practice
+
+   Linux (desde la carpeta extraída):
+     ./echoscope-cli.sh --env-file .env database init
+     ./echoscope-cli.sh --env-file .env database init --schema radar_practice
+
+   Después cambiar .env para usar el rol de aplicación con los permisos indicados
+   en postgresql-casos-reportes.md. Una base ya migrada no requiere repetir init.
+
+4. Ejecutar:
+   Windows: Abrir EchoScope Radar.cmd
+   Linux: ./abrir-echoscope.sh
+
+   Para abrir con el seguimiento pausado: añadir --paused.
+   La interfaz está disponible en http://127.0.0.1:8765/
+
+Herramientas de consola:
+  Windows: EchoScopeRadar-CLI.cmd --help
+  Linux: ./echoscope-cli.sh --help
+
+Importación y respaldo:
+  ... database import-sqlite RUTA_ORIGEN.sqlite
+  ... database backup RUTA_NUEVA.dump --bin-dir RUTA_BINARIOS_POSTGRESQL
+
+PostgreSQL debe estar disponible y configurado; los binarios de pg_dump y
+pg_restore se obtienen de la instalación PostgreSQL, no de este paquete.
+Los paquetes no contienen bases, claves ni credenciales de la instalación real.
+
+Linux: compilado para Debian 12 / Ubuntu 24.04 o glibc >= 2.36, arquitectura x86_64.
+Windows: arquitectura x86_64, paquete comprobado en Windows 11.

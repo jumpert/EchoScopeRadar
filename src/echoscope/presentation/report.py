@@ -357,7 +357,7 @@ def report_pdf(rows, start, end, practice, *, layout="brief"):
 
 
 def record_lines(item, styles, *, excerpt, brief):
-    when = f"{item['date'][8:10]}/{item['date'][5:7]} {item['date'][11:16]}"
+    when = f"{item['date'][8:10]}/{item['date'][5:7]}/{item['date'][:4]}\n{item['date'][11:16]}"
     kind = KINDS.get(item["kind"], "Resultado")
     level = LEVELS[item["severity"]]
     identity = f"{when} · {kind} · {level} · {REVIEWS[item['review_state']]}"
@@ -365,7 +365,10 @@ def record_lines(item, styles, *, excerpt, brief):
         identity += " · Vista previa"
     if excerpt and item["author"]:
         identity += f" · {item['author'][:80]}"
-    fields = [Spacer(1, 5), Paragraph(f"<b>{escape(identity)}</b>", styles["Meta"])]
+    fields = [
+        Spacer(1, 5),
+        Paragraph("<b>" + escape(identity).replace("\n", "<br/>") + "</b>", styles["Meta"]),
+    ]
     terms = " · ".join(item["confirmed_terms"][: 3 if brief else 12])[:170]
     if excerpt:
         limit = 145 if brief else 340

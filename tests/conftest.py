@@ -2,10 +2,22 @@ import asyncio
 from contextlib import asynccontextmanager
 from importlib.resources import as_file, files
 
+import pytest
+
 from echoscope.application.config import read_config
 from echoscope.application.engine import Radar
 from echoscope.bootstrap import registry
 from echoscope.storage.sqlite import Store
+
+
+@pytest.fixture(autouse=True)
+def isolated_configuration(monkeypatch, tmp_path):
+    """Tests never load the deployed .env or connect to the operational database."""
+    env = tmp_path / "test.env"
+    env.write_text("", encoding="utf-8")
+    monkeypatch.setenv("ECHOSCOPE_ENV_FILE", str(env))
+    monkeypatch.setenv("ECHOSCOPE_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("ECHOSCOPE_DATABASE_URL", raising=False)
 
 
 def demo_config():

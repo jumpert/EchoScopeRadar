@@ -1,8 +1,9 @@
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from echoscope.domain.models import Severity
 from echoscope.domain.rules import Rule
@@ -34,6 +35,17 @@ class Source(StrictModel):
     initial_days: int = Field(default=7, ge=1, le=30)
     follow_days: int = Field(default=30, ge=1, le=30)
     resources_per_cycle: int = Field(default=2, ge=1, le=10)
+    created_at: str | None = Field(default=None, max_length=64)
+    creation_basis: Literal["recorded", "observed", "unknown"] = "unknown"
+    lifecycle: Literal["recurrent", "transient"] = "recurrent"
+    maintenance_days: int = Field(default=7, ge=1, le=365)
+
+    @field_validator("created_at")
+    @classmethod
+    def valid_creation(cls, value):
+        if value is not None and datetime.fromisoformat(value).tzinfo is None:
+            raise ValueError("La fecha de alta debe incluir zona horaria.")
+        return value
 
     @model_validator(mode="after")
     def valid_window(self):

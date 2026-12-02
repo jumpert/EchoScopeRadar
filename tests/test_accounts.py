@@ -70,7 +70,7 @@ async def test_https_accounts_isolate_credentials_and_alert_reviews(tmp_path, mo
         ).status == 403
         result = await client.post("/api/credential-add", json=payload, headers=a_headers, **a)
         assert result.status == 200 and "fake-youtube-secret" not in await result.text()
-        for provider, label in [("openai", None), ("other", "Proveedor institucional")]:
+        for provider, label in [("azure-openai", None), ("other", "Proveedor institucional")]:
             result = await client.post(
                 "/api/credential-add",
                 json={

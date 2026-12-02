@@ -60,8 +60,11 @@ def test_external_backend_uses_registered_adapter(monkeypatch):
     assert create_store("postgresql+asyncpg://example.invalid/radar") is marker
     assert observed[0][0] == "postgresql"
     monkeypatch.setattr("echoscope.storage.factory.entry_points", lambda **_: [])
+    from echoscope.storage.postgres import Store
+
+    assert isinstance(create_store("postgresql+asyncpg://admin:private@example.invalid/radar"), Store)
     with pytest.raises(ValueError, match="adaptador"):
-        create_store("postgresql+asyncpg://admin:private@example.invalid/radar")
+        create_store("mysql://admin:private@example.invalid/radar")
 
 
 async def test_http_response_is_bounded(monkeypatch):

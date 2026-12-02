@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from echoscope.application.config import Configuration
 from echoscope.application.ports import JobSnapshot, StorageUnavailable
-from echoscope.domain.identity import alert_identity
+from echoscope.domain.identity import alert_identity, record_identity
 from echoscope.domain.models import (
     Availability,
     HistoryQuery,
@@ -148,8 +148,43 @@ class Store:
     async def configure(self, config: Configuration):
         async with self.transaction() as conn:
             previous = await self.configuration(conn)
-            sources = {source.id: source for source in config.sources}
             old_sources = {source.id: source for source in previous.sources} if previous else {}
+            dated = []
+            for source in config.sources:
+                if source.created_at is None:
+                    old_source = old_sources.get(source.id)
+                    first = await conn.scalar(
+                        text(
+                            "SELECT min(started) FROM executions WHERE job IN (SELECT value FROM json_each(:jobs))"
+                        ),
+                        {
+                            "jobs": json.dumps(
+                                [job.id for job in config.jobs if job.source == source.id]
+                            )
+                        },
+                    )
+                    value = old_source.created_at if old_source and old_source.created_at else first
+                    basis = (
+                        old_source.creation_basis
+                        if old_source and old_source.created_at
+                        else "observed"
+                        if first
+                        else "unknown"
+                    )
+                    if old_source is None:
+                        value, basis = _iso(utcnow()), "recorded"
+                    source = source.model_copy(
+                        update={
+                            "created_at": value,
+                            "creation_basis": basis,
+                            "lifecycle": "transient"
+                            if source.type == "youtube_live"
+                            else source.lifecycle,
+                        }
+                    )
+                dated.append(source)
+            config.sources = dated
+            sources = {source.id: source for source in config.sources}
             old_jobs = {job.id: job for job in previous.jobs} if previous else {}
             for job in config.jobs:
                 source = sources[job.source]
@@ -310,8 +345,8 @@ class Store:
             checkpoint=:checkpoint,coverage_gap=:gap WHERE job=:job"""),
             {
                 "job": snapshot.job.id,
-                "enabled": snapshot.job.enabled,
-                "paused": snapshot.paused,
+                "enabled": int(snapshot.job.enabled),
+                "paused": int(snapshot.paused),
                 "interval": snapshot.job.interval_s,
                 "state": snapshot.state,
                 "availability": snapshot.availability,
@@ -319,7 +354,7 @@ class Store:
                 "last_at": _iso(snapshot.last_at),
                 "next_at": _iso(snapshot.next_at),
                 "checkpoint": snapshot.checkpoint,
-                "gap": snapshot.coverage_gap,
+                "gap": int(snapshot.coverage_gap),
             },
         )
 
@@ -361,15 +396,20 @@ class Store:
         payload, rules_by_message = {}, {}
         for item in observations:
             message = item.message
+            identity = record_identity(message)
+            if await conn.scalar(
+                text("SELECT 1 FROM discarded_records WHERE identity=:key"), {"key": identity}
+            ):
+                continue
             digest = sha256(message.text.encode()).hexdigest()
             key = message.origin, message.external_id, digest
-            if key in payload:
-                continue
+
             metadata = asdict(message)
             metadata.pop("text")
             metadata["published_at"] = _iso(message.published_at)
             metadata["captured_at"] = _iso(message.captured_at)
-            payload[key] = {
+            payload[identity] = {
+                "identity": identity,
                 "origin": message.origin,
                 "external": message.external_id,
                 "digest": digest,
@@ -387,6 +427,15 @@ class Store:
             "job": snapshot.job.id,
             "source": snapshot.source.id,
         }
+        # Replace edited publications atomically; repeated fetches keep one observation.
+        await conn.execute(
+            text("""DELETE FROM message_sources WHERE identity IN
+            (SELECT entry.value->>'identity' FROM json_each(:batch) entry)
+            AND version NOT IN (SELECT v.id FROM message_versions v JOIN messages m ON m.id=v.message
+                JOIN json_each(:batch) entry ON m.origin=entry.value->>'origin'
+                AND m.external_id=entry.value->>'external' AND v.digest=entry.value->>'digest')"""),
+            args,
+        )
         await conn.execute(
             text("""INSERT OR IGNORE INTO messages(origin,external_id)
             SELECT entry.value->>'origin', entry.value->>'external' FROM json_each(:batch) entry"""),
@@ -405,8 +454,8 @@ class Store:
         inserted = (
             await conn.execute(
                 text(f"""INSERT OR IGNORE INTO message_sources
-            (job,source,version,metadata,captured,expires)
-            SELECT :job,:source,v.id,entry.value->'metadata',entry.value->>'captured',entry.value->>'expires'
+            (job,source,version,identity,metadata,captured,expires)
+            SELECT :job,:source,v.id,entry.value->>'identity',entry.value->'metadata',entry.value->>'captured',entry.value->>'expires'
             {versions} ORDER BY entry.key RETURNING id"""),
                 args,
             )
@@ -441,6 +490,14 @@ class Store:
                 for match in rules_by_message.get((origin, external_id, digest), ()):
                     matches.setdefault((observation, match.rule_revision), []).append(match)
             await self._save_alerts(conn, snapshot.job.id, execution_id, matches)
+        await conn.execute(
+            text(
+                "DELETE FROM message_versions WHERE id NOT IN (SELECT version FROM message_sources)"
+            )
+        )
+        await conn.execute(
+            text("DELETE FROM messages WHERE id NOT IN (SELECT message FROM message_versions)")
+        )
         return len(inserted)
 
     async def _save_alerts(self, conn, job_id, execution_id, matches):
@@ -583,6 +640,16 @@ class Store:
             ),
             ("since", "s.captured>=:since", _iso(query.since)),
             ("until", "s.captured<=:until", _iso(query.until)),
+            (
+                "event_since",
+                "coalesce(json_extract(s.metadata,'$.published_at'),s.captured)>=:event_since",
+                _iso(query.event_since),
+            ),
+            (
+                "event_until",
+                "coalesce(json_extract(s.metadata,'$.published_at'),s.captured)<:event_until",
+                _iso(query.event_until),
+            ),
             ("before", "s.id<:before", query.before),
             ("after", "s.id>:after", query.after),
             ("kind", "json_extract(s.metadata, '$.kind')=:kind", query.kind),
@@ -645,6 +712,92 @@ class Store:
             )
         return results
 
+    async def discarded_identities(self):
+        async with self.reader() as conn:
+            return set(
+                (await conn.execute(text("SELECT identity FROM discarded_records"))).scalars()
+            )
+
+    async def suppress_records(self, identities):
+        async with self.transaction() as conn:
+            await conn.execute(
+                text("INSERT OR IGNORE INTO discarded_records SELECT value FROM json_each(:items)"),
+                {"items": json.dumps(list(identities))},
+            )
+
+    async def metrics(self, *, days=7, limit=5, source="", phrases=None):
+        since = _iso(
+            utcnow().replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days - 1)
+        )
+        params = {
+            "since": since,
+            "now": _iso(utcnow()),
+            "source": source.casefold(),
+            "limit": limit,
+        }
+        params["phrases"] = json.dumps(phrases) if phrases is not None else None
+        base = """FROM message_sources s JOIN message_versions v ON v.id=s.version
+            WHERE s.captured>=:since AND s.expires>:now AND instr(fold(s.source),:source)>0"""
+        async with self.reader() as conn:
+
+            async def grouped(expression, order="value DESC"):
+                rows = await conn.execute(
+                    text(
+                        f"SELECT {expression} AS label,count(*) AS value,max(s.captured) AS last_at {base} GROUP BY label ORDER BY {order} LIMIT :limit"
+                    ),
+                    params,
+                )
+                return [dict(row) for row in rows.mappings()]
+
+            resources = await grouped(
+                "coalesce(json_extract(s.metadata,'$.resource_title'),json_extract(s.metadata,'$.title'),json_extract(s.metadata,'$.resource_id'),s.source)",
+                "max(s.captured) DESC",
+            )
+            sources = await grouped("s.source")
+            tones = await grouped("radar_tone(v.body)")
+            daily = await grouped("substr(s.captured,1,10)", "label DESC")
+            counts = {row["label"]: row["value"] for row in daily}
+            today = utcnow().date()
+            timeline = [
+                {
+                    "label": (today - timedelta(days=offset)).isoformat(),
+                    "value": counts.get((today - timedelta(days=offset)).isoformat(), 0),
+                }
+                for offset in reversed(range(min(days, limit)))
+            ]
+            summary = dict(
+                (
+                    await conn.execute(
+                        text(
+                            f"SELECT count(*) AS total,count(DISTINCT s.source) AS sources,max(s.captured) AS last_at {base}"
+                        ),
+                        params,
+                    )
+                )
+                .mappings()
+                .one()
+            )
+            kinds = await grouped("json_extract(s.metadata,'$.kind')")
+            words = await conn.execute(
+                text("""SELECT coalesce(json_extract(r.definition,'$.phrase'),r.rule_id) AS label,
+                count(DISTINCT s.identity) AS value
+                FROM message_sources s JOIN alerts a ON a.observation=s.id
+                JOIN rule_versions r ON r.revision=a.rule
+                WHERE s.captured>=:since AND s.expires>:now AND instr(fold(s.source),:source)>0
+                AND (:phrases IS NULL OR json_extract(r.definition,'$.phrase') IN (SELECT value FROM json_each(:phrases)))
+                GROUP BY label ORDER BY value DESC,label LIMIT :limit"""),
+                params,
+            )
+            return {
+                "summary": summary,
+                "resources": resources,
+                "sources": sources,
+                "words": [dict(row) for row in words.mappings()],
+                "tones": tones,
+                "timeline": timeline,
+                "kinds": kinds,
+            }
+
     async def alert_reviews(self, keys):
         if not keys:
             return {}
@@ -679,6 +832,37 @@ class Store:
             raise ValueError("Estado de revisión no válido.")
         async with self.transaction() as conn:
             params = {"items": json.dumps(keys), "state": state, "changed": _iso(utcnow())}
+            if state == "dismissed":
+                await conn.execute(
+                    text("""INSERT OR IGNORE INTO discarded_records
+                    SELECT s.identity FROM message_sources s JOIN message_versions v ON v.id=s.version
+                    WHERE radar_alert_key(s.job,json_extract(s.metadata,'$.origin'),json_extract(s.metadata,'$.external_id'),v.body)
+                    IN (SELECT value FROM json_each(:items))"""),
+                    params,
+                )
+                await conn.execute(
+                    text(
+                        "DELETE FROM message_sources WHERE identity IN (SELECT identity FROM discarded_records)"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "DELETE FROM message_versions WHERE id NOT IN (SELECT version FROM message_sources)"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "DELETE FROM messages WHERE id NOT IN (SELECT message FROM message_versions)"
+                    )
+                )
+                await conn.execute(
+                    text(
+                        "DELETE FROM alert_reviews WHERE item IN (SELECT value FROM json_each(:items))"
+                    ),
+                    params,
+                )
+                await self._audit(conn, "AlertContentDeleted", str(len(keys)))
+                return
             if state == "open":
                 await conn.execute(
                     text(

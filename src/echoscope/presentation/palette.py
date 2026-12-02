@@ -48,6 +48,7 @@ def paint(root, name, *editors):
         font=("Segoe UI", 10),
     )
     style.configure("Treeview.Heading", background=background, foreground=ink)
+    style.configure("Results.Treeview", rowheight=44)
     style.map("Treeview", background=[("selected", selected)], foreground=[("selected", ink)])
     style.configure("TNotebook.Tab", padding=(11, 7), font=("Segoe UI", 10))
     style.map("TNotebook.Tab", background=[("selected", selected)], foreground=[("selected", ink)])

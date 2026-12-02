@@ -57,7 +57,7 @@ async def test_commit_failure_rolls_back_batch_then_retries(tmp_path, monkeypatc
         radar = Radar(store, registry(), delay=lambda _: asyncio.sleep(0))
         snapshot = await radar.run_once("comentarios")
         assert snapshot.checkpoint == "2"
-        assert len(await store.messages(HistoryQuery())) == 2
+        assert len(await store.messages(HistoryQuery())) == 1
         async with store.engine.connect() as conn:
             assert await conn.scalar(text("SELECT count(*) FROM alerts")) == 2
         assert failures == 1
@@ -83,8 +83,8 @@ async def test_custom_connector_deduplicates_across_jobs_and_recovers(tmp_path):
         assert (await store.executions())[0].outcome == "INTERRUPTED"
         assert (await store.executions())[0].id == execution
         async with store.engine.connect() as conn:
-            assert await conn.scalar(text("SELECT count(*) FROM messages")) == 2
-            assert await conn.scalar(text("SELECT count(*) FROM message_sources")) == 4
+            assert await conn.scalar(text("SELECT count(*) FROM messages")) == 1
+            assert await conn.scalar(text("SELECT count(*) FROM message_sources")) == 1
         await store.purge(job.source)
         assert not await store.messages(HistoryQuery())
         assert not any(event.kind == "AlertRaised" for event in await store.events())
