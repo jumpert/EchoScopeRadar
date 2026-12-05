@@ -8,7 +8,7 @@ if exist "%~dp0EchoScopeRadar.exe" (
   start "" "%~dp0EchoScopeRadar.exe" %*
   exit /b 0
 )
-set "PACKAGED=%~dp0dist\0.20.1\EchoScopeRadar\EchoScopeRadar.exe"
+set "PACKAGED=%~dp0dist\0.20.2\EchoScopeRadar\EchoScopeRadar.exe"
 if exist "%PACKAGED%" (
   start "" "%PACKAGED%" %*
   exit /b 0

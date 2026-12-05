@@ -351,7 +351,7 @@ def connection_identity(config):
     return sha256(config.model_dump_json().encode()).hexdigest()
 
 
-async def generate(config, bundle):
+async def generate(config, bundle, *, include_usage=False):
     defaults = {
         "openai": "https://api.openai.com/v1",
         "anthropic": "https://api.anthropic.com/v1",
@@ -455,7 +455,16 @@ async def generate(config, bundle):
             answer = data["message"]["content"]
         else:
             answer = data["choices"][0]["message"]["content"]
-        return validate_synthesis(answer, bundle)
+        result = validate_synthesis(answer, bundle)
+        usage = data.get("usage") or data.get("usageMetadata") or {}
+        counts = {
+            "input_tokens": usage.get("input_tokens", usage.get("prompt_tokens", usage.get("promptTokenCount"))),
+            "output_tokens": usage.get("output_tokens", usage.get("completion_tokens", usage.get("candidatesTokenCount"))),
+            "total_tokens": usage.get("total_tokens", usage.get("totalTokenCount")),
+        }
+        if config.provider == "ollama":
+            counts = {"input_tokens": data.get("prompt_eval_count"), "output_tokens": data.get("eval_count"), "total_tokens": None}
+        return (result, counts) if include_usage else result
     except (aiohttp.ClientError, TimeoutError):
         raise ValueError("No se pudo completar la conexión con el proveedor de IA.") from None
     except (KeyError, IndexError, json.JSONDecodeError):

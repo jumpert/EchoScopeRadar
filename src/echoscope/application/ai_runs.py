@@ -30,7 +30,7 @@ async def execute(store, run_id, package_id, bundle, configs, check):
             await check(store, config)
             await event("sending", config)
             try:
-                response = await ai.generate(config, bundle)
+                response, usage = await ai.generate(config, bundle, include_usage=True)
             except ai.QuotaExceeded:
                 await event("quota_exceeded", config, "Cuota o saldo insuficiente.")
                 if index + 1 < len(configs):
@@ -38,6 +38,10 @@ async def execute(store, run_id, package_id, bundle, configs, check):
                     continue
                 await event("exhausted", config, "Contexto conservado. Configurá una alternativa y volvé a enviar.")
                 return record
+            record["usage"] = usage
+            record["response"] = response
+            record["provider"] = config.provider
+            record["model"] = config.model
             await event("saving", config)
             record["draft_id"] = await ai.save_draft(store, bundle, response, config.provider, config.model)
             await event("succeeded", config, "Respuesta validada y borrador guardado; falta aprobación humana.")

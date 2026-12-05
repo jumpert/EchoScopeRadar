@@ -26,11 +26,11 @@ async def test_failover_only_on_quota_preserves_context_and_history(monkeypatch,
     configs = [ai.AIConfig(model="first"), ai.AIConfig(provider="gemini", model="second")]
     calls = []
 
-    async def generate(config, context):
+    async def generate(config, context, **kwargs):
         calls.append((config.model, context))
         if len(calls) == 1:
             raise error
-        return {"facts": [], "inferences": [], "limitations": []}
+        return {"facts": [], "inferences": [], "limitations": []}, {"input_tokens": 12, "output_tokens": 3, "total_tokens": 15}
 
     async def save(*args):
         return "saved-draft"
@@ -54,7 +54,7 @@ async def test_failover_only_on_quota_preserves_context_and_history(monkeypatch,
 async def test_all_quotas_exhausted_leave_recoverable_context(monkeypatch):
     store = Settings()
 
-    async def generate(*args):
+    async def generate(*args, **kwargs):
         raise ai.QuotaExceeded("quota")
 
     monkeypatch.setattr(ai, "generate", generate)
@@ -69,7 +69,7 @@ async def test_cancellation_records_interruption_and_preserves_context(monkeypat
     store = Settings()
     started = asyncio.Event()
 
-    async def generate(*args):
+    async def generate(*args, **kwargs):
         started.set()
         await asyncio.Event().wait()
 
@@ -82,3 +82,4 @@ async def test_cancellation_records_interruption_and_preserves_context(monkeypat
     with pytest.raises(asyncio.CancelledError):
         await task
     assert json.loads(store.values["ai_run:run"])["status"] == "interrupted"
+

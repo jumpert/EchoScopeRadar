@@ -79,7 +79,7 @@ def main():
                         if worker.poll() is not None or time.monotonic() > deadline:
                             raise RuntimeError(log.read_text(errors="replace"))
                         time.sleep(.2)
-                assert bootstrap["version"] == "0.20.0" and bootstrap["practice"]
+                assert bootstrap["version"] == "0.20.2" and bootstrap["practice"]
 
                 def post(path):
                     request = urllib.request.Request(endpoint + path, data=b"{}", headers={
@@ -107,3 +107,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

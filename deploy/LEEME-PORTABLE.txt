@@ -1,4 +1,4 @@
-EchoScope Radar 0.20.1 - Windows / Linux x86_64
+EchoScope Radar 0.20.2 - Windows / Linux x86_64
 
 Extraer TODO el archivo distribuible antes de ejecutar. Conservar _internal y tools.
 No hace falta instalar Python. PostgreSQL es un servicio externo y no está incluido.

@@ -125,6 +125,7 @@ $("ai-config-form").addEventListener("submit",event=>{event.preventDefault();ana
 $("analysis-download").addEventListener("click",()=>{if(!casePackage)return;const url=URL.createObjectURL(new Blob([JSON.stringify(casePackage,null,2)],{type:"application/json"}));const link=node("a");link.href=url;link.download=`EchoScope-evidencia-${casePackage.bundle.case_id}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
 const aiRunLabels={waiting:"Preparando envío",preparing:"Contexto guardado",sending:"Esperando respuesta del modelo",quota_exceeded:"Cuota o saldo insuficiente",switching:"Cambiando a la alternativa autorizada",saving:"Guardando respuesta validada",succeeded:"Borrador guardado",exhausted:"Alternativas agotadas; contexto conservado",failed:"Envío fallido; contexto conservado",interrupted:"Envío interrumpido"};
 function showAIRun(record){
+  $("analysis-conversation").textContent=JSON.stringify({proveedor:record.provider||null,modelo:record.model||null,consumo:record.usage||null,instrucciones:record.instructions||null,evidencia:record.bundle||null,respuesta:record.response||null},null,2);
   $("analysis-run-state").textContent=aiRunLabels[record.status]||record.status;
   $("analysis-run-events").replaceChildren(...record.events.map(e=>node("li","",`${new Date(e.at).toLocaleTimeString()} · ${e.provider||""} ${e.model||""} · ${aiRunLabels[e.status]||e.status}${e.detail?" · "+e.detail:""}`)));
 }
